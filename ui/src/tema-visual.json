@@ -1,0 +1,7 @@
+{
+  "fundo": { "efeito": "pontos", "cor": "#7c9cff", "velocidade": 1, "intensidade": 1 },
+  "nomes": { "efeito": "surgir", "velocidade": 1 },
+  "cartoes": { "efeito": "especular", "intensidade": 1 },
+  "cursor": { "efeito": "mira", "cor": "#ffffff" },
+  "transicao": { "efeito": "suave", "duracao": 0.25 }
+}

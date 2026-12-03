@@ -1,0 +1,18 @@
+/src-tauri/target/
+/src-tauri/gen/schemas/
+/node_modules/
+/dist/
+/ui/node_modules/
+/ui/dist/
+*.log
+/.dados-dev/
+# Central local (rodando desta pasta, sem instalar)
+/Central.exe
+/Central.novo.exe
+/Central.novo.exe.sha256
+/.dados-local/
+/Engine/
+/Entrada/
+/Logs/
+# curriculo pessoal: nao vai para o repositorio
+/Apps/Buscador de Vagas/curriculo-web/

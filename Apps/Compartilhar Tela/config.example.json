@@ -1,0 +1,17 @@
+{
+  "port": 47820,
+  "publicUrl": "https://seu-endereco-publico.exemplo.com",
+  "hostKey": "",
+  "maxViewers": 100,
+  "uploadKbps": 0,
+  "turn": {
+    "urls": "turn:seu-servidor-turn:3478",
+    "username": "usuario",
+    "credential": "senha"
+  },
+  "sfu": {
+    "appId": "ID-DO-APP-REALTIME-SFU",
+    "token": "TOKEN-DO-APP"
+  },
+  "ngrokDomain": "seu-nome.ngrok-free.app"
+}

@@ -1,0 +1,65 @@
+{
+  "id": "limpeza",
+  "name": "Limpeza PC",
+  "pasta": "Limpeza PC",
+  "kind": "Manutenção do Windows",
+  "description": "Limpeza profunda do Windows 10: temporários, caches de navegadores, logs e atualizações antigas, com a análise de armazenamento que mostra o que ocupa o disco.",
+  "category": "ferramenta",
+  "glyph": "🧹",
+  "hue": 190,
+  "actions": [
+    {
+      "label": "Abrir",
+      "command": "",
+      "panel": "limpeza"
+    },
+    {
+      "label": "Limpeza profunda",
+      "command": "",
+      "panel": "limpeza"
+    }
+  ],
+  "targets": [
+    "*.bak",
+    "*.old"
+  ],
+  "spec": {
+    "dirs": [],
+    "files": [],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "optional": {
+    "dirs": [],
+    "files": [],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "keep": [
+    "Nada do Windows é alterado na desinstalação"
+  ],
+  "native": "limpeza",
+  "pacote": {
+    "versao": "1.6.1",
+    "requer": [],
+    "instalar": [],
+    "ignorar": [
+      "Logs"
+    ],
+    "privado": [],
+    "necessidades": [
+      "Windows 10 (versão 2004) ou Windows 11",
+      "PowerShell 5.1 (já vem no Windows)",
+      "WebView2 (já vem no Windows 10/11): a janela da Central, onde a Limpeza aparece",
+      "Permissão de administrador (opcional): para limpar áreas do Windows; a Central pede uma vez, na instalação"
+    ]
+  }
+}

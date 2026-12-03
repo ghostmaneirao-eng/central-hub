@@ -1,0 +1,15 @@
+{
+  "token": "COLE_AQUI_O_TOKEN_DO_BOT",
+  "guildId": "ID_DO_SERVIDOR",
+  "canalVozId": "ID_DO_CANAL_DE_VOZ",
+  "porta": 47835,
+  "obs": { "url": "ws://127.0.0.1:4455", "senha": "", "cena": "Gravação" },
+  "faixas": [2, 3, 4, 5, 6],
+  "vozesPorFaixa": 1,
+  "formatoAudio": "wav",
+  "ignorarBots": true,
+  "duck": { "ativo": true, "fontes": ["Áudio da janela", "Áudio da janela 2"], "threshold": -40, "ratio": 8 },
+  "fatiar": { "ativo": false, "cadaMinutos": 15, "modo": "gravacao", "esperarSilencioSeg": 10, "porTamanhoGB": 0, "cortarExtras": true },
+  "pastaBackup": "backup",
+  "pastaExtras": "extras"
+}

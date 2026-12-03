@@ -1,0 +1,17 @@
+{
+  "name": "remote-controler-pc",
+  "version": "1.0.0",
+  "description": "Controle remoto do PC pelo celular via QR code",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js --open",
+    "test": "node --test test/server.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.0"
+  }
+}

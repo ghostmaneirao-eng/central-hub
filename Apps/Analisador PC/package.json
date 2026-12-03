@@ -1,0 +1,15 @@
+{
+  "name": "analisador-pc",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Detecta as pecas do PC, mede o desempenho, acha o gargalo e sugere upgrades com precos do Brasil.",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "id": "screenshare",
+  "name": "Compartilhar Tela",
+  "pasta": "Compartilhar Tela",
+  "kind": "Tela pela internet",
+  "description": "Compartilhe a tela pela internet: capture uma janela ou um monitor direto da placa de vídeo (sem o limite de ~10 fps do navegador), troque de tela ao vivo com miniaturas e atalhos, e quem assiste entra por um código ou QR que se renova sozinho. Seu PC é o servidor: registro ao vivo, link público por túnel e a lista de quem está assistindo.",
+  "category": "ferramenta",
+  "port": 47820,
+  "parar": "/api/admin/shutdown",
+  "glyph": "🖥️",
+  "hue": 215,
+  "actions": [
+    {
+      "label": "Abrir",
+      "command": "servidor.cmd",
+      "url": "http://127.0.0.1:47820/host"
+    },
+    {
+      "label": "Janela própria",
+      "command": "Iniciar.bat",
+      "window": true
+    }
+  ],
+  "targets": [
+    "*.bak",
+    "*.old",
+    "*.log"
+  ],
+  "spec": {
+    "dirs": [],
+    "files": [],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "optional": {
+    "dirs": [],
+    "files": [],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "keep": [
+    "Node.js (compartilhado)",
+    "config.json e estado.json (TURN, link público)"
+  ],
+  "pacote": {
+    "versao": "2.0.1",
+    "requer": [
+      "node>=20",
+      "cloudflared?",
+      "ffmpeg?"
+    ],
+    "instalar": [
+      {
+        "nome": "Bibliotecas do Compartilhar Tela",
+        "executar": "npm ci --omit=dev --no-audit --no-fund",
+        "se": "package-lock.json"
+      }
+    ],
+    "ignorar": [
+      "bin",
+      "test",
+      "Dockerfile",
+      "render.yaml",
+      ".dockerignore",
+      ".git-historico-local",
+      "_recuperado",
+      "logs",
+      "estado.json",
+      ".janela",
+      "node_modules"
+    ],
+    "privado": [
+      "config.json",
+      "estado.json"
+    ],
+    "necessidades": [
+      "Node.js 20 ou mais novo: roda o servidor",
+      "Bibliotecas (ws, qrcode, motion): instaladas automaticamente",
+      "Cloudflare Tunnel: cria o link público para quem está em outra rede",
+      "FFmpeg: captura a janela direto da placa de vídeo, sem o limite de fps do navegador",
+      ".NET Framework 4 (já vem no Windows): monta os auxiliares de áudio, janelas e atalhos",
+      "Edge, Chrome ou Brave: só para a opção de janela própria (opcional)",
+      "Internet na primeira instalação (para baixar o que falta)"
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+    "id":  "faixas",
+    "name":  "Discord Faixas OBS",
+    "glyph":  "🎧",
+    "hue":  235,
+    "category":  "ferramenta",
+    "kind":  "Vozes do Discord em faixas do OBS",
+    "description":  "Bot que entra no canal de voz, separa a voz de cada pessoa numa faixa do OBS, grava backup em WAV, faz ducking sobre o jogo, soundboard (/som e /add) e fatia a gravação sem parar.",
+    "port":  47835,
+    "native":  "gravacao",
+    "pasta":  "Discord Faixas OBS",
+    "actions":  [
+                    {
+                        "label":  "Iniciar",
+                        "command":  "Iniciar.bat",
+                        "window":  true
+                    }
+                ],
+    "targets":  [
+                    "*.log",
+                    "backup"
+                ],
+    "pacote":  {
+                   "privado":  [
+                                   "config.json",
+                                   "soundboard.json",
+                                   "sons",
+                                   "sessao.json"
+                               ],
+                   "instalar":  [
+                                    {
+                                        "executar":  "npm install --omit=dev --no-audit --no-fund",
+                                        "nome":  "Bibliotecas do bot",
+                                        "se":  "package.json"
+                                    }
+                                ],
+                   "requer":  [
+                                  "node\u003e=20",
+                                  "ffmpeg"
+                              ],
+                   "versao":  "1.0.1"
+               }
+}

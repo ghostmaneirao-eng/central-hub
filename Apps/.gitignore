@@ -1,0 +1,24 @@
+node_modules/
+.venv/
+__pycache__/
+*.log
+config.json
+
+# dados de uso (ficam so na Central local, fora do Git e dos .mrl)
+logs/
+sons/
+soundboard.json
+sessao.json
+server_config.json
+learned_corrections.json
+install_log.txt
+.instalado.json
+heartbeat
+backup/
+extras/
+estado.json
+.janela/
+bin/
+cert/
+*.bak
+*.tmp

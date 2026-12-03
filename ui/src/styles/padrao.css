@@ -1,0 +1,428 @@
+/* =============================================================================================
+   Padrao visual unico da Central (pedido do usuario, 2026-11-26): padronizar cores, botoes e animacoes.
+   - Todo azul "cheio" vira vidro Apple com degrade azul em movimento suave.
+   - Janelas adicionais (folhas, menus, dicas, avisos, pop-ups, modais) ficam com textura fosca.
+   - Botoes: mesma altura, raio, peso, resposta ao clique e transicoes nomeadas.
+   - Animacoes: duracoes e curvas em tokens; tudo parado com "reduzir movimento".
+   Vem por ultimo (depois de base.css e melhorias.css) e so redefine o que padroniza.
+   ============================================================================================= */
+
+:root {
+  /* movimento */
+  --dur-micro: 120ms;
+  --dur-rapida: 180ms;
+  --dur-media: 260ms;
+  --dur-longa: 420ms;
+  --curva-saida: cubic-bezier(0.23, 1, 0.32, 1); /* entradas */
+  --curva-entrada: cubic-bezier(0.4, 0, 1, 1); /* saidas */
+
+  /* azul unico */
+  --azul: #3b9cff;
+  --azul-escuro: #1f5eff;
+  --azul-claro: #7cc6ff;
+  --acc: var(--azul);
+  --btn-primary: var(--azul);
+
+  /* azul fosco flat (2026-11-26): degrade so de tons de azul, correndo devagar, com o ruido fosco por cima;
+     sem brilho de vidro nem sombra (flat) */
+  --azul-fundo: #1747c9;
+  --vidro-azul-degrade: linear-gradient(115deg, var(--azul-fundo) 0%, var(--azul-escuro) 22%, var(--azul) 45%, #5fb4ff 60%, var(--azul-escuro) 80%, var(--azul-fundo) 100%);
+
+  /* textura fosca: ruido fino (SVG) sobre o vidro */
+  --ruido: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='r'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0'/></filter><rect width='100%' height='100%' filter='url(%23r)'/></svg>");
+
+  /* botoes */
+  --raio-btn: 12px;
+  --raio-btn-sm: 10px;
+  --raio-btn-lg: 14px;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   1. Azul fosco flat em movimento (todos os azuis "cheios")
+   --------------------------------------------------------------------------------------------- */
+.btn-primary,
+.pill.primary,
+.csq.on,
+.claude-send,
+.claude-msg.user .claude-bubble,
+.chip.claude-chip-on,
+.grav-novas,
+.sb2-btn.prim,
+.vidro-azul {
+  color: #fff;
+  background-color: var(--azul-escuro);
+  background-image: var(--ruido), var(--vidro-azul-degrade);
+  background-size:
+    160px 160px,
+    260% 100%;
+  background-position:
+    0 0,
+    0% 50%;
+  border-color: color-mix(in srgb, var(--azul-claro) 35%, transparent);
+  box-shadow: none;
+  text-shadow: none;
+  animation: vidro-azul-corre 9s ease-in-out infinite alternate;
+}
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08) saturate(1.05);
+}
+@keyframes vidro-azul-corre {
+  from {
+    background-position:
+      0 0,
+      0% 50%;
+  }
+  to {
+    background-position:
+      0 0,
+      100% 50%;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   2. Textura fosca nas janelas adicionais
+   --------------------------------------------------------------------------------------------- */
+.glass-overlay,
+.toast,
+.upd-pop,
+.arm-modal-caixa {
+  background-image:
+    var(--ruido),
+    linear-gradient(var(--surface-glass, rgba(28, 28, 34, 0.55)), var(--surface-glass, rgba(28, 28, 34, 0.55)));
+  background-color: color-mix(in srgb, var(--surface-3, #1c1c22) 78%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.35);
+  backdrop-filter: blur(26px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 30px 70px -24px rgba(0, 0, 0, 0.75);
+}
+:root[data-theme="light"] .glass-overlay,
+:root[data-theme="light"] .toast,
+:root[data-theme="light"] .upd-pop {
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 30px 70px -24px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------------------------------------------------------------------------------------------
+   3. Botoes padronizados
+   --------------------------------------------------------------------------------------------- */
+.btn {
+  border-radius: var(--raio-btn);
+  font-weight: 600;
+  transition:
+    background-color var(--dur-rapida) var(--curva-saida),
+    border-color var(--dur-rapida) var(--curva-saida),
+    color var(--dur-rapida) var(--curva-saida),
+    filter var(--dur-rapida) var(--curva-saida),
+    opacity var(--dur-rapida),
+    transform var(--dur-micro) var(--curva-saida);
+}
+.btn-sm {
+  border-radius: var(--raio-btn-sm);
+}
+.btn-lg {
+  border-radius: var(--raio-btn-lg);
+}
+.btn:disabled {
+  opacity: 0.5;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   4. Animacoes: tudo parado com "reduzir movimento"
+   --------------------------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary,
+  .pill.primary,
+  .csq.on,
+  .claude-send,
+  .claude-msg.user .claude-bubble,
+  .chip.claude-chip-on,
+  .grav-novas,
+  .sb2-btn.prim,
+  .vidro-azul {
+    animation: none;
+  }
+  .btn:active:not(:disabled),
+  .dock-btn:active,
+  .vr-btn:active {
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   5. Fundos padrao: Fios (do Download Media Tool) em todos os programas; Pontos nas configuracoes
+   --------------------------------------------------------------------------------------------- */
+.fundo-programa {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.fundo-programa.fixo {
+  position: fixed;
+}
+.fundo-programa .threads-container,
+.fundo-programa > div {
+  width: 100%;
+  height: 100%;
+}
+/* o conteudo do palco fica por cima do fundo; as camadas que eram opacas deixam o fundo aparecer */
+.stage > :not(.fundo-programa) {
+  z-index: 1; /* os filhos do palco ja sao posicionados (absolutos); o fundo fica em 0 */
+}
+.stage-msg,
+.stage-native {
+  background: transparent; /* eram opacos e escondiam o fundo de Fios */
+}
+.panelwin {
+  position: relative;
+  isolation: isolate;
+}
+.panelwin > header,
+.panelwin > main {
+  position: relative;
+  z-index: 1;
+}
+.fundo-configs {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 22px;
+}
+.fundo-configs .bg-waves {
+  position: absolute;
+}
+.ws-detail.cfg {
+  z-index: 1;
+}
+
+/* 6. Abas = pilulas do Download Media Tool (todas as abas do programa).
+   Cada aba e uma pilula separada; a ativa e invertida (--fg/--bg) e a pilula de fundo desliza entre elas. */
+.tabbar {
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.tab {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  background: var(--surface);
+  transition:
+    color var(--dur-rapida, 150ms) ease,
+    background-color var(--dur-rapida, 150ms) ease;
+}
+.tab:hover { background: var(--surface2); }
+.tab.on { color: var(--bg); background: var(--surface); }
+.tab .pill-bg {
+  border-radius: 999px;
+  background: var(--fg);
+  box-shadow: 0 4px 14px -6px #0008;
+}
+.tab-label em { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.tab.on .tab-label .dot { background: var(--ok); }
+/* dentro dos paineis, as pilulas ficam centralizadas como os filtros do Download Media Tool */
+.stage .tabbar, .panelwin .tabbar { display: flex; flex-wrap: wrap; justify-content: center; }
+.stage .aew > .row { justify-content: center; }
+
+/* 7. Linhas de lista dos outros programas: acoes ao lado, no hover (mesmo .vr-hover do Download Media Tool) */
+.job:hover .vr-hover,
+.job:focus-within .vr-hover {
+  max-width: 420px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   8. Botoes (pedido do usuario, 2026-11-26)
+   - mouse em cima: o botao fica branco (texto preto);
+   - o que ja e branco (selecionado/ligado) inverte: fica preto com borda clara;
+   - clique: afunda e volta com bounce (mola com passada), em todos os botoes;
+   - no clique o branco do hover vira preto (a "cor de selecao" e o preto).
+   "Branco" e "preto" sao --fg/--bg: no tema escuro, branco e preto de fato; no claro, invertem.
+   --------------------------------------------------------------------------------------------- */
+.btn,
+.icon-btn,
+.dock-btn,
+.vr-btn,
+.bx-filtros > button,
+.tab,
+.csq,
+.pill,
+.sb2-btn,
+.rail-btn,
+.hbtn,
+.ibtn,
+.vr-act .ibtn {
+  transition:
+    background-color var(--dur-rapida) var(--curva-saida),
+    color var(--dur-rapida) var(--curva-saida),
+    border-color var(--dur-rapida) var(--curva-saida),
+    box-shadow var(--dur-rapida) var(--curva-saida),
+    filter var(--dur-rapida) var(--curva-saida),
+    opacity var(--dur-rapida),
+    transform 460ms cubic-bezier(0.34, 1.8, 0.5, 1); /* a volta passa do tamanho e assenta: bounce */
+}
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.dock-btn:active:not(:disabled),
+.vr-btn:active:not(:disabled),
+.bx-filtros > button:active,
+.tab:active,
+.csq:active,
+.pill:active,
+.sb2-btn:active,
+.rail-btn:active,
+.hbtn:active:not(:disabled),
+.ibtn:active,
+.vr-act .ibtn:active {
+  transform: scale(0.9);
+  transition:
+    transform 90ms ease-out,
+    background-color 90ms ease-out,
+    color 90ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* botoes comuns: brancos no hover */
+  .btn-secondary:hover:not(:disabled),
+  .btn-ghost:hover:not(:disabled),
+  .icon-btn:hover:not(:disabled),
+  .dock-btn:not(.on):hover,
+  .vr-btn:not(.principal):not(.perigo):hover,
+  .bx-filtros > button:not(.on):hover,
+  .tab:not(.on):hover,
+  .csq:not(.on):hover,
+  .sb2-btn:not(.prim):hover,
+  .rail-btn:not([aria-current="true"]):hover,
+  .hbtn:not(.solid):hover:not(:disabled),
+  .ibtn:not(.round):not(.on):not(.chk):hover {
+    background: var(--fg);
+    color: var(--bg);
+    border-color: var(--fg);
+  }
+  /* o que ja e branco inverte para preto */
+  .dock-btn.on:hover,
+  .bx-filtros > button.on:hover,
+  .hbtn.solid:hover:not(:disabled),
+  .rail-btn[aria-current="true"]:hover {
+    background: var(--bg);
+    color: var(--fg);
+    border-color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--fg);
+    opacity: 1;
+  }
+  .tab.on:hover {
+    color: var(--fg);
+  }
+  .tab.on:hover .pill-bg {
+    background: var(--bg);
+    box-shadow: inset 0 0 0 1px var(--fg);
+  }
+}
+/* no clique, o branco vira preto */
+.btn-secondary:active:not(:disabled),
+.btn-ghost:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.dock-btn:not(.on):active,
+.vr-btn:not(.principal):not(.perigo):active,
+.bx-filtros > button:not(.on):active,
+.tab:not(.on):active,
+.csq:not(.on):active,
+.sb2-btn:not(.prim):active,
+.hbtn:not(.solid):active:not(:disabled),
+.ibtn:not(.round):not(.on):not(.chk):active {
+  background: var(--bg);
+  color: var(--fg);
+  border-color: var(--fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .icon-btn,
+  .dock-btn,
+  .vr-btn,
+  .bx-filtros > button,
+  .tab,
+    .csq,
+  .pill,
+  .sb2-btn,
+  .rail-btn,
+  .hbtn,
+  .ibtn,
+  .vr-act .ibtn {
+    transform: none !important;
+    transition-property: background-color, color, border-color, box-shadow, opacity;
+  }
+}
+
+/* filtros da tela inicial (jelly-radio: ja tem a propria mola no clique) seguem o mesmo hover */
+.jelly-radio__skin {
+  transition:
+    background-color var(--dur-rapida) var(--curva-saida),
+    color var(--dur-rapida) var(--curva-saida),
+    box-shadow var(--dur-rapida) var(--curva-saida);
+}
+@media (hover: hover) and (pointer: fine) {
+  .jelly-radio__chip[data-on="false"]:not(:disabled):hover .jelly-radio__skin {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .jelly-radio__chip[data-on="true"]:hover .jelly-radio__skin {
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--fg);
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   9. Correcoes da auditoria de 2026-11-26
+   --------------------------------------------------------------------------------------------- */
+/* fonte unica: Roboto Flex em toda a Central (antes so o instalador usava; o resto caia no Segoe UI) */
+body {
+  font-family: "Roboto Flex Variable", "Segoe UI Variable Text", system-ui, sans-serif;
+}
+/* o hover de alguns azuis usava o atalho `background:` e apagava o degrade (virava roxo, cinza ou liso) */
+.btn-primary:hover:not(:disabled),
+.pill.primary:hover:not(:disabled),
+.csq.on:hover:not(.locked),
+.sb2-btn.prim:hover:not(:disabled) {
+  background-color: var(--azul-escuro);
+  background-image: var(--ruido), var(--vidro-azul-degrade);
+  background-size:
+    160px 160px,
+    260% 100%;
+  color: #fff;
+  filter: brightness(1.1);
+}
+/* sem crescer no hover: o retorno com bounce fica so no clique */
+.icon-btn:hover:not(:disabled) {
+  transform: none;
+}
+/* avisos acima do palco maximizado, do app aberto por cima e da Soundboard */
+.toast {
+  z-index: 1100;
+}
+
+/* ponto no botao Adicionar quando ha versao nova no GitHub */
+.hd .tem-novidade { position: relative; }
+.hd .tem-novidade::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #22c55e;
+}

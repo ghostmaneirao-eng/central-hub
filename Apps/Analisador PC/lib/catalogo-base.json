@@ -1,0 +1,79 @@
+{
+  "atualizado": "2026-12-01",
+  "aviso": "Precos de lojas publicas. 'página do produto' = lido da pagina na data; 'pesquisa' = visto na busca na data (confira no link). O app nao compra nada.",
+  "itens": [
+    {
+      "id": "gpu-3060-usada", "tipo": "gpu", "modelo": "rtx3060-12", "condicao": "usada", "nome": "RTX 3060 12 GB (usada)", "busca": "rtx 3060 12gb usada",
+      "ofertas": [
+        { "loja": "Mercado Livre", "url": "https://lista.mercadolivre.com.br/rtx-3060-usada-12gb", "preco": 1850, "faixa": "R$ 1.700 a R$ 1.999", "data": "2026-12-01", "origem": "pesquisa (anúncios de usadas)" }
+      ]
+    },
+    {
+      "id": "gpu-3060-nova", "tipo": "gpu", "modelo": "rtx3060-12", "condicao": "nova", "nome": "RTX 3060 12 GB (nova)", "busca": "rtx 3060 12gb",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/996572/placa-de-video-husky-alpha-rtx-3060-nvidia-12gb-gddr6-192-bit-dual-fan-hdmi-3x-displayport-hvg023060", "preco": 2999.99, "disponivel": true, "data": "2026-12-01", "origem": "página do produto", "auto": true },
+        { "loja": "Terabyte", "url": "https://www.terabyteshop.com.br/produto/17203/placa-de-video-galax-geforce-rtx-3060-1-click-oc-12gb-gddr6-192bit-36nol7md1voc", "preco": 2699.99, "data": "2026-12-01", "origem": "pesquisa" }
+      ]
+    },
+    {
+      "id": "gpu-5050", "tipo": "gpu", "modelo": "rtx5050", "condicao": "nova", "nome": "RTX 5050 8 GB", "busca": "rtx 5050",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/887251/placa-de-video-gigabyte-rtx-5050-windforce-oc-8g-nvidia-geforce-8gb-gddr6-128bits-rgb-dlss-ray-tracing-gv-n5050wf2oc-8gd", "preco": 2474.99, "disponivel": false, "data": "2026-12-01", "origem": "página do produto", "auto": true },
+        { "loja": "Pichau", "url": "https://www.pichau.com.br/placa-de-video-pny-geforce-rtx-5050-dual-fan-8gb-gddr6-128-bit-vcg50508dfxpb1", "preco": 2999.99, "data": "2026-12-01", "origem": "pesquisa" }
+      ]
+    },
+    {
+      "id": "gpu-5060", "tipo": "gpu", "modelo": "rtx5060", "condicao": "nova", "nome": "RTX 5060 8 GB", "busca": "rtx 5060",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/1000741/placa-de-video-msi-rtx-5060-shadow-2x-oc-nvidia-geforce-8gb-gddr7-128-bit-912-v537-038", "preco": 3699.99, "disponivel": true, "data": "2026-12-01", "origem": "página do produto", "auto": true }
+      ]
+    },
+    {
+      "id": "gpu-5060ti-16", "tipo": "gpu", "modelo": "rtx5060ti-16", "condicao": "nova", "nome": "RTX 5060 Ti 16 GB", "busca": "rtx 5060 ti 16gb",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/1064793/placa-de-video-pcyes-nvidia-geforce-rtx-5060-ti-16gb-gddr7-dlss-ray-tracing-pvrtx5060tib2f16g", "preco": 5255.99, "disponivel": true, "data": "2026-12-01", "origem": "página do produto", "auto": true },
+        { "loja": "Pichau", "url": "https://www.pichau.com.br/placa-de-video-gigabyte-geforce-rtx-5060-ti-gaming-oc-16gb-gddr7-128-bit-gv-n506tgaming-oc-16gd", "preco": 3599.99, "data": "2026-12-01", "origem": "pesquisa" }
+      ]
+    },
+    {
+      "id": "cpu-2690v4", "tipo": "cpu", "modelo": "e5-2690v4", "condicao": "usado ou novo", "nome": "Xeon E5-2690 v4", "busca": "xeon e5 2690 v4",
+      "ofertas": [
+        { "loja": "Mercado Livre", "url": "https://lista.mercadolivre.com.br/xeon-e5-2690-v4", "preco": 495, "faixa": "R$ 419 a R$ 656", "data": "2026-12-01", "origem": "pesquisa (anúncios)" }
+      ]
+    },
+    {
+      "id": "ram-ecc-2x16", "tipo": "ram", "condicao": "usada ou nova", "nome": "2 pentes DDR4 16 GB ECC REG 2400 (completa 4 canais)", "busca": "memoria ddr4 16gb ecc reg 2400",
+      "ofertas": [
+        { "loja": "Mercado Livre", "url": "https://lista.mercadolivre.com.br/memoria-ddr4-16gb-ecc", "preco": 960, "faixa": "R$ 415 a R$ 550 cada pente", "data": "2026-12-01", "origem": "pesquisa (2 × ~R$ 480)" }
+      ]
+    },
+    {
+      "id": "ssd-nvme-1tb", "tipo": "ssd", "condicao": "novo", "nome": "SSD NVMe 1 TB (cache e mídia)", "busca": "ssd nvme 1tb",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/621162/ssd-kingston-nv3-1-tb-m-2-2280-pcie-4-0-x4-nvme-leitura-6000-mb-s-gravacao-4000-mb-s-azul-snv3s-1000g", "preco": 1149.99, "disponivel": true, "data": "2026-12-01", "origem": "página do produto", "auto": true },
+        { "loja": "Pichau", "url": "https://www.pichau.com.br/search?q=ssd%20nvme%201tb", "preco": 1336.46, "data": "2026-12-01", "origem": "pesquisa" }
+      ]
+    },
+    {
+      "id": "cpu-r7-7700", "tipo": "cpu", "modelo": "r7-7700", "condicao": "novo", "nome": "Ryzen 7 7700 (AM5)", "busca": "ryzen 7 7700",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/405801/processador-amd-ryzen-7-7700-5-3ghz-max-turbo-cache-40mb-am5-8-nucleos-video-integrado-100-100000592box", "preco": 2499.99, "disponivel": false, "data": "2026-12-01", "origem": "página do produto", "auto": true },
+        { "loja": "Terabyte", "url": "https://www.terabyteshop.com.br/produto/23411/processador-amd-ryzen-7-7700-38ghz-53ghz-turbo-8-cores-16-threads-am5-com-cooler-amd-wraith-prism-100-100000592box", "preco": 1899.99, "data": "2026-12-01", "origem": "pesquisa" }
+      ]
+    },
+    {
+      "id": "mb-b650", "tipo": "placa", "condicao": "nova", "nome": "Placa-mãe B650 (AM5, DDR5)", "busca": "placa mae b650",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/580596/placa-mae-biostar-b650mt-am5", "preco": 544.99, "disponivel": true, "data": "2026-12-01", "origem": "página do produto", "auto": true },
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/534674/placa-mae-gigabyte-b650m-d3hp-amd-am5-micro-atx-ddr5-preto-b650m-d3hp", "preco": 1059.9, "disponivel": true, "data": "2026-12-01", "origem": "página do produto", "auto": true }
+      ]
+    },
+    {
+      "id": "ram-ddr5-32", "tipo": "ram", "condicao": "nova", "nome": "32 GB DDR5 6000 (2 × 16 GB)", "busca": "memoria ddr5 32gb 2x16 6000",
+      "ofertas": [
+        { "loja": "Kabum", "url": "https://www.kabum.com.br/produto/505699/memoria-32gb-ddr5-2-x-16gb-6000mhz-kingston-fury-beast-rgb-branco-kf560c40bwak2-32", "preco": 1564.9, "disponivel": false, "data": "2026-12-01", "origem": "página do produto", "auto": true },
+        { "loja": "Pichau", "url": "https://www.pichau.com.br/memoria-kingston-fury-beast-32gb-2x16gb-ddr5-6000mhz-c40-preta-kf560c40bbk2-32", "preco": 1299.99, "data": "2026-12-01", "origem": "pesquisa" }
+      ]
+    }
+  ]
+}

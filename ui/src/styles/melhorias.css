@@ -1,0 +1,411 @@
+/* Estilos do pop-up de atualizacao, do trilho e da aba Configuracoes. */
+
+/* pop-up de atualizacao, no canto de baixo, acima do rodape */
+.upd-pop {
+  position: fixed;
+  right: 24px;
+  bottom: 64px;
+  z-index: 90;
+  display: flex;
+  gap: 14px;
+  width: min(400px, calc(100vw - 48px));
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface2);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.6), 0 6px 16px -8px rgba(0, 0, 0, 0.4);
+}
+.upd-pop-ico {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--acc);
+}
+.upd-pop-ico svg {
+  width: 100%;
+  height: 100%;
+}
+.upd-pop-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.upd-pop-corpo b {
+  font-size: 15px;
+  line-height: 1.3;
+}
+.upd-pop-corpo p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--mut);
+}
+.upd-pop-corpo .upd-pop-erro {
+  color: var(--red, #ff5a52);
+}
+.upd-pop-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.upd-gira {
+  animation: upd-gira 1.4s linear infinite;
+}
+@keyframes upd-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upd-gira {
+    animation: none;
+  }
+}
+
+/* o trilho rola por dentro de .apprail-rolagem, que leva a mascara de fade (a borda do nav nao some) */
+.apprail {
+  padding: 0;
+  overflow: hidden;
+}
+.apprail-rolagem {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.apprail-rolagem::-webkit-scrollbar {
+  display: none;
+}
+
+/* aba Configuracoes (um cartao por arquivo de config do app) */
+.cfg {
+  grid-template-columns: minmax(0, 1060px);
+}
+.cfg-card {
+  display: grid;
+  gap: var(--space-4);
+}
+.cfg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.cfg-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.cfg-card > p {
+  margin: 0;
+}
+.cfg-campos {
+  display: grid;
+  gap: var(--space-3);
+}
+.cfg-campo {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  align-items: start;
+}
+.cfg-campo > label {
+  padding-top: 9px;
+  color: var(--mut);
+  font-size: var(--font-size-sm);
+}
+.cfg-ctrl {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+.cfg-ctrl small {
+  font-size: 12px;
+}
+.cfg-ctrl input,
+.cfg-ctrl textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: 10px;
+  background: var(--field, var(--surface2));
+  border: 1px solid var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color var(--duration-quick, 0.15s);
+}
+.cfg-ctrl textarea {
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+  font-size: 13px;
+}
+.cfg-ctrl input:focus-visible,
+.cfg-ctrl textarea:focus-visible {
+  border-color: color-mix(in srgb, var(--acc) 55%, transparent);
+}
+.cfg-ctrl [aria-invalid="true"] {
+  border-color: var(--amber, #f0b429);
+}
+.cfg-segredo {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+  align-items: center;
+}
+.cfg-segredo input {
+  flex: 1;
+}
+.cfg-grupo {
+  margin: 0;
+  padding: var(--space-3) 0 var(--space-1) var(--space-4);
+  border: 0;
+  border-left: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-3);
+}
+.cfg-grupo legend {
+  padding: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.cfg-erro {
+  color: var(--amber, #f0b429);
+}
+.cfg-acoes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--font-size-sm);
+  color: var(--mut);
+}
+.cfg-acoes .grow {
+  flex: 1;
+  min-width: 160px;
+}
+@media (max-width: 720px) {
+  .cfg-campo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Nomes dos programas surgindo de baixo, letra por letra (NomeSurgindo) */
+.nome-surge {
+  display: inline-block;
+  white-space: nowrap;
+}
+.nome-surge > span {
+  display: inline-block;
+  animation: nome-surge 420ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes nome-surge {
+  from {
+    opacity: 0;
+    transform: translateY(0.6em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Abertura: so a engrenagem gira */
+.splash-gear-gira {
+  animation: splash-gira 2.4s linear infinite;
+}
+@keyframes splash-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nome-surge > span,
+  .splash-gear-gira {
+    animation: none;
+  }
+}
+
+/* Download Media Tool: Baixar / Arquivar / Excluir aparecem ao lado quando o mouse passa no video */
+.vr-hover {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(10px);
+  pointer-events: none;
+  transition:
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    max-width 0s linear 220ms;
+}
+.vrow:hover .vr-hover,
+.vrow:focus-within .vr-hover {
+  max-width: 420px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    max-width 0s;
+}
+.vr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 10, 14, 0.62);
+  color: #f2f2f6;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    transform 120ms ease-out;
+}
+.vr-btn:active {
+  transform: scale(0.97);
+}
+.vr-btn.principal {
+  background: var(--pc);
+  border-color: transparent;
+  color: #fff;
+}
+@media (hover: hover) and (pointer: fine) {
+  .vr-btn:hover {
+    border-color: rgba(255, 255, 255, 0.32);
+  }
+  .vr-btn.perigo:hover {
+    background: color-mix(in srgb, var(--red, #ff5a52) 70%, black);
+    border-color: transparent;
+  }
+}
+/* tela de toque: sem hover, os botoes ficam sempre a mostra */
+@media (hover: none) {
+  .vr-hover {
+    max-width: none;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vr-hover,
+  .vrow:hover .vr-hover,
+  .vrow:focus-within .vr-hover {
+    transition: none;
+  }
+}
+
+/* o titulo da pagina do app nao herda o estilo da linha de baixo (.ws-title span) */
+.ws-title b .nome-surge,
+.ws-title b .nome-surge > span {
+  gap: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+.ws-title b .nome-surge {
+  display: inline-block;
+}
+.ws-title b .nome-surge > span {
+  display: inline-block;
+}
+
+/* ---------- Carregamento de um app (EsqueletoApp): icone e nome, parados (sem 3D, pedido de 2026-11-26) ---------- */
+.app-load {
+  --app-load-c: hsl(var(--app-load-h, 215) 85% 60%);
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.app-load-icone {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  color: #fff;
+  background: color-mix(in srgb, var(--app-load-c) 45%, #15151b);
+  border: 1px solid color-mix(in srgb, var(--app-load-c) 40%, transparent);
+}
+.app-load-txt {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 13px;
+}
+.app-load-txt b {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Tema visual (efeitos de tema-visual.json) ---------- */
+.fundo-tema {
+  z-index: 0;
+  background: var(--bg); /* os Pontos pintavam o fundo sozinhos; Fios e Aurora precisam da cor base */
+}
+.aurora-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.faisca-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+  pointer-events: none;
+}
+.cartao-tema {
+  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  transition:
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 150ms ease-out;
+}
+.cartao-inclinar {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cartao-tema:hover {
+    border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  }
+}
+.texto-embaralhado {
+  font-variant-numeric: tabular-nums;
+}
+

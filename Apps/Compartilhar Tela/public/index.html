@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0f">
+<title>Assistir tela</title>
+<link rel="icon" href="/icone.svg">
+<link rel="stylesheet" href="/padrao-apps.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/viewer.js"></script>
+<script type="module" src="/fundo.js"></script>
+<script defer src="/cursor-central.js"></script>
+</head>
+<body class="espectador">
+<div class="fundo-fios" aria-hidden="true"></div>
+<header class="topo" id="topo">
+  <div class="marca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Compartilhar Tela</div>
+  <span class="selo" id="estado" role="status" aria-live="polite"><i></i><span>Conectando…</span></span>
+</header>
+
+<main id="entrada">
+  <form class="cartao centro" id="form" autocomplete="off" novalidate>
+    <header><h1>Assistir uma tela</h1></header>
+    <p class="lead">Digite o código que a pessoa te enviou. Não precisa instalar nada.</p>
+    <label class="casas-campo" id="casas">
+      <span class="sr">Código da sala</span>
+      <input id="codigo" aria-label="Código da sala" maxlength="10" inputmode="text" autocapitalize="characters" spellcheck="false" autocomplete="off" aria-describedby="erro" autofocus>
+    </label>
+    <label class="campo"><span>Seu nome <small class="mut">(opcional)</small></span><input id="nome" maxlength="24" autocomplete="nickname" placeholder="Como vão te ver na lista"></label>
+    <label class="campo hidden" id="campo-senha"><span>Senha da sala</span><input id="senha" type="password" maxlength="64" autocomplete="off"></label>
+    <p class="aviso erro hidden" id="erro" role="alert"></p>
+    <button class="botao primario grande" id="entrar" type="submit" disabled>Entrar</button>
+  </form>
+</main>
+
+<div class="assistir hidden" id="assistir">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="tela-rota" class="hidden" aria-label="Transmissão recebida pela rota alternativa"></canvas>
+
+  <div class="hud" id="hud">
+    <button class="botao vidro" id="sair" aria-label="Sair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Sair</button>
+    <span class="grow"></span>
+    <button class="pilula" id="pilula" aria-expanded="false" aria-controls="estatisticas" title="Estatísticas (I)"><i id="qualidade"></i><span id="pilula-txt">–</span></button>
+    <button class="botao vidro icone" id="som" aria-label="Ligar som (M)" title="Som (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="som-onda" d="M17 9a4 4 0 0 1 0 6" class="hidden"/><path id="som-x" d="M17 9l4 6M21 9l-4 6"/></svg></button>
+    <button class="botao vidro icone" id="cheia" aria-label="Tela cheia (F)" title="Tela cheia (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+
+  <div class="estatisticas hidden" id="estatisticas" role="region" aria-label="Estatísticas da conexão">
+    <dl class="kv" id="est-lista"></dl>
+  </div>
+
+  <button class="ouvir hidden" id="ouvir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>Toque para ouvir</button>
+
+  <div class="sobreposicao hidden" id="sobre" role="status" aria-live="polite">
+    <div class="caixa">
+      <span class="gira" id="sobre-gira"></span>
+      <b id="sobre-titulo"></b>
+      <span class="mut" id="sobre-texto"></span>
+      <button class="botao primario hidden" id="sobre-botao"></button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

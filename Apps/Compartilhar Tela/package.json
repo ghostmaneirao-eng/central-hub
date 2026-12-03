@@ -1,0 +1,17 @@
+{
+  "name": "compartilhar-tela",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Compartilhe a tela pela internet: quem assiste entra por código ou QR, sem instalar nada.",
+  "type": "module",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

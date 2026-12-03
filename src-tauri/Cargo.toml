@@ -1,0 +1,51 @@
+[package]
+name = "central-hub"
+version = "1.10.0"
+description = "Central: launcher e gerenciador dos apps"
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "central_hub_lib"   # igual ao original (central_hub_lib::PendingOpen no .exe)
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+
+# Versoes do Tauri fixadas.
+[dependencies]
+tauri = { version = "=2.12.5", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-single-instance = "=2.5.5"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+glob = "=0.3.4"
+mslnk = "=0.1.8"
+trash = "=5.3.0"
+zip = { version = "=2.6.1", default-features = false, features = ["deflate"] }
+windows = { version = "=0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tauri = { version = "=2.12.5", features = ["test"] }
+
+[features]
+# Ligado: a janela carrega os arquivos embutidos (frontendDist) tambem no debug.
+# Para usar o servidor do Vite (devUrl, porta 1430): cargo run --no-default-features
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

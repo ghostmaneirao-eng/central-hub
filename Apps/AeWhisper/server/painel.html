@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AeWhisper · servidor</title>
+<style>
+  :root { --bg:#121212; --surface:#1b1b1b; --fg:#ececec; --muted:#9a9a9a; --line:#2a2a2a; --accent:#d9ff57; --bad:#ff6b5b; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f5f2; --surface:#fff; --fg:#161616; --muted:#666; --line:#e3e1dc; --accent:#3f6b00; --bad:#b3261e; } }
+  * { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 "Segoe UI",system-ui,sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:32px 24px; }
+  h1 { font:600 24px/1.2 Bahnschrift,"Segoe UI",sans-serif; letter-spacing:-.02em; margin:0 0 4px }
+  .muted { color:var(--muted) } .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px; margin:16px 0 }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap } .grow { flex:1 }
+  .chip { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line) } .ok { color:var(--accent); border-color:var(--accent) } .bad { color:var(--bad); border-color:var(--bad) }
+  table { width:100%; border-collapse:collapse } td,th { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top }
+  textarea { width:100%; min-height:120px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px; font:13px/1.5 Consolas,monospace }
+  button { font:inherit; padding:8px 16px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--fg); cursor:pointer; transition:transform 120ms ease-out, border-color 150ms }
+  button.prim { background:var(--accent); color:#111; border-color:var(--accent) } button:active { transform:scale(.97) } button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+  @media (prefers-reduced-motion: reduce) { button { transition:none } }
+</style>
+</head>
+<body><main>
+  <h1>AeWhisper</h1>
+  <p class="muted">Servidor de legendas do After Effects. Esta página substitui a aba do AeWhisper na Central.</p>
+  <section class="card" aria-live="polite"><div class="row" id="estado">Carregando…</div></section>
+  <section class="card"><h2 style="margin-top:0;font-size:16px">Fila</h2><table><thead><tr><th>Comp</th><th>Estado</th><th></th></tr></thead><tbody id="jobs"></tbody></table></section>
+  <section class="card" id="revisao" hidden><h2 style="margin-top:0;font-size:16px">Revisar: <span id="rvNome"></span></h2>
+    <p class="muted">Uma frase por linha. Mesma quantidade de palavras mantém os tempos.</p>
+    <textarea id="rvTexto"></textarea><div class="row" style="margin-top:8px"><span class="grow"></span><button id="rvOk" class="prim">Aprovar e mandar pro After</button></div></section>
+  <section class="card"><h2 style="margin-top:0;font-size:16px">Aprendizado</h2><table><thead><tr><th>Ouviu</th><th>Vira</th><th>Vezes</th><th>Ativa</th></tr></thead><tbody id="regras"></tbody></table></section>
+</main>
+<script>
+const H = { "X-AEW-Client": "pagina", "Content-Type": "application/json" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const nomes = { queued:"na fila", running:"transcrevendo", review:"aguardando revisão", done:"pronto", error:"erro", cancelled:"cancelado" };
+let revisando = null;
+
+async function estado() {
+  try {
+    const h = await (await fetch("/health")).json();
+    $("estado").innerHTML = h.model_loaded
+      ? `<span class="chip ok">pronto</span><span>${esc(h.model_size)}${h.model_size_auto_adjusted ? " (rebaixado!)" : ""} · ${esc(String(h.device).toUpperCase())}${h.vram_free_gb != null ? ` · ${h.vram_free_gb.toFixed(1)} GB livres` : ""}</span><span class="muted">${h.done_count} legenda(s) · fila ${h.queue}</span>`
+      : `<span class="chip ${h.error ? "bad" : ""}">${h.error ? "erro" : "ligando"}</span><span>${esc(h.error || "Carregando o modelo (30 a 70 s)…")}</span>`;
+  } catch { $("estado").innerHTML = '<span class="chip bad">desligado</span>'; }
+}
+async function jobs() {
+  const { jobs } = await (await fetch("/jobs")).json();
+  $("jobs").innerHTML = jobs.length ? jobs.map(j => `<tr><td>${esc(j.comp_name || j.tipo)}</td><td>${nomes[j.status] || j.status}${j.delivered ? " · entregue" : ""}${j.error ? `<br><small class="muted">${esc(j.error)}</small>` : ""}</td><td>${j.status === "review" ? `<button data-rev="${j.id}">Revisar</button>` : ""}${["queued","review"].includes(j.status) ? ` <button data-cancel="${j.id}">Cancelar</button>` : ""}</td></tr>`).join("")
+    : '<tr><td colspan="3" class="muted">Nenhum job. As legendas pedidas pelo After Effects aparecem aqui.</td></tr>';
+}
+async function regras() {
+  const d = await (await fetch("/learn")).json();
+  $("regras").innerHTML = d.rules.length ? d.rules.map(r => `<tr><td>${esc(r.de)}</td><td>${esc(r.para)}</td><td>${r.vezes}</td><td>${r.ativa ? "sim" : "ainda não"}</td></tr>`).join("")
+    : '<tr><td colspan="4" class="muted">Nada aprendido ainda. As trocas feitas na revisão do After viram regras aqui.</td></tr>';
+}
+document.addEventListener("click", async e => {
+  const rev = e.target.dataset.rev, can = e.target.dataset.cancel;
+  if (can) { await fetch(`/jobs/${can}`, { method:"DELETE", headers:H }); jobs(); }
+  if (rev) {
+    const j = await (await fetch(`/jobs/${rev}`)).json();
+    revisando = j; $("revisao").hidden = false; $("rvNome").textContent = j.comp_name || rev;
+    $("rvTexto").value = j.result.segments.map(s => s.words.map(w => w.word).join(" ")).join("\n");
+  }
+});
+$("rvOk").onclick = async () => {
+  if (!revisando) return;
+  const linhas = $("rvTexto").value.split("\n");
+  const segs = revisando.result.segments.map((s, i) => {
+    const novas = (linhas[i] ?? "").trim().split(/\s+/).filter(Boolean);
+    if (novas.length !== s.words.length) return s; // contagem mudou: mantém (sem inventar tempo)
+    return { ...s, text: novas.join(" "), words: s.words.map((w, k) => ({ ...w, word: novas[k] })) };
+  });
+  await fetch(`/jobs/${revisando.id}/review`, { method:"POST", headers:H, body:JSON.stringify({ segments:segs }) });
+  revisando = null; $("revisao").hidden = true; jobs();
+};
+const ciclo = () => { if (!document.hidden) { estado(); jobs().catch(()=>{}); } };
+ciclo(); regras().catch(()=>{}); setInterval(ciclo, 2000); setInterval(() => regras().catch(()=>{}), 10000);
+</script>
+</body></html>

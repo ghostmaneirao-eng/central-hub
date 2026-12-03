@@ -1,0 +1,88 @@
+{
+    "id": "baixador",
+    "name": "Download Media Tool",
+    "pasta": "Baixador de Video",
+    "kind": "Download Tool",
+    "description": "Baixa vídeos e áudios de links copiados (yt-dlp), com monitor da área de transferência, fila paralela e ícone na bandeja do sistema.",
+    "category": "ferramenta",
+    "glyph": "⬇️",
+    "hue": 205,
+    "actions": [
+        {
+            "label": "Abrir",
+            "command": "",
+            "panel": "baixador"
+        }
+    ],
+    "targets": [
+        "__pycache__",
+        "*.bak",
+        "*.old",
+        "*.log"
+    ],
+    "spec": {
+        "dirs": [],
+        "files": [
+            "%USERPROFILE%\\Desktop\\Download Tool.lnk",
+            "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Download Tool.lnk"
+        ],
+        "run_values": [],
+        "pip": [
+            "yt-dlp-ejs"
+        ],
+        "ollama": [],
+        "winget": [],
+        "npm": [],
+        "tasks": []
+    },
+    "optional": {
+        "dirs": [],
+        "files": [],
+        "run_values": [],
+        "pip": [],
+        "ollama": [],
+        "winget": [],
+        "npm": [],
+        "tasks": []
+    },
+    "keep": [
+        "Bibliotecas que outros programas também usam (pystray, pillow, requests)",
+        "Python e FFmpeg",
+        "Vídeos já baixados"
+    ],
+    "native": "baixador",
+    "proc": "Baixador de Video\\app.py",
+    "pacote": {
+        "versao": "1.3.3",
+        "requer": [
+            "python>=3.10",
+            "ffmpeg",
+            "webview2",
+            "node>=20"
+        ],
+        "instalar": [
+            {
+                "nome": "Bibliotecas do Baixador (yt-dlp, pywebview...)",
+                "executar": "python -m pip install -q -r requirements.txt",
+                "se": "requirements.txt"
+            }
+        ],
+        "ignorar": [
+            ".webview",
+            "diagnostico.log",
+            "*.lnk"
+        ],
+        "privado": [
+            "config.json",
+            "historico.json"
+        ],
+        "necessidades": [
+            "Python 3.10 ou mais novo: roda o programa",
+            "Bibliotecas do Baixador (yt-dlp, pywebview, pillow…): instaladas automaticamente",
+            "FFmpeg: junta áudio e vídeo e converte os arquivos baixados",
+            "WebView2 (já vem no Windows 10/11): a janela do programa",
+            "Node.js 20 ou mais novo: o yt-dlp usa um motor de JavaScript para baixar do YouTube",
+            "Internet na primeira instalação (para baixar o que falta)"
+        ]
+    }
+}

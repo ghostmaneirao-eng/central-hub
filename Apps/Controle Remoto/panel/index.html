@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controle remoto do PC</title>
+<link rel="stylesheet" href="padrao-apps.css">
+<link rel="stylesheet" href="panel.css">
+<script type="module" src="fundo.js"></script>
+<script defer src="cursor-central.js"></script>
+</head>
+<body>
+<div class="fundo-fios" aria-hidden="true"></div>
+<main id="app">
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true">📱</span><div><h1>Controle remoto</h1><p>Use o celular como mouse, teclado e controle do PC</p></div></div>
+    <span class="chip" id="chip"><i class="dot"></i><span id="chipText">aguardando celular</span></span>
+  </header>
+
+  <section class="grid">
+    <!-- QR -->
+    <article class="card pair" id="pair">
+      <div class="nets" id="nets" role="tablist" hidden><span class="pill" id="netPill"></span></div>
+      <div class="qrbox">
+        <div class="qr" id="qr" aria-label="QR code de pareamento"></div>
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><rect class="track" x="2" y="2" width="96" height="96" rx="12"/><rect class="arc" id="arc" x="2" y="2" width="96" height="96" rx="12" pathLength="100"/></svg>
+        <div class="done" id="done" aria-live="polite"><div class="check">✓</div><b id="doneName">Pareado!</b></div>
+      </div>
+      <h2 id="qrTitle">Escaneie com a câmera do celular</h2>
+      <p class="sub">Mesmo Wi-Fi do PC. Este QR renova sozinho <b id="count">—</b> e vale para um celular só.</p>
+      <div class="actions">
+        <button class="btn" id="renew" type="button"><span class="ic">↻</span>Novo QR agora</button>
+        <button class="btn ghost" id="copy" type="button"><span class="ic">⧉</span><span id="copyText">Copiar link</span></button>
+      </div>
+      <p class="hint">Se o celular avisar “conexão não é particular”, toque em <b>Avançado → Continuar</b> (só na 1ª vez).</p>
+    </article>
+
+    <!-- aparelhos + controle -->
+    <aside class="col">
+      <article class="card">
+        <div class="head"><h3>Aparelhos pareados</h3><span class="count" id="devCount">0</span></div>
+        <ul class="devs" id="devs"></ul>
+        <p class="empty" id="empty">Nenhum celular pareado ainda.<br>Escaneie o QR ao lado.</p>
+      </article>
+
+      <article class="card row">
+        <div><h3>Pausar controle</h3><p class="sub s2">Os celulares continuam conectados, mas nada é enviado ao PC.</p></div>
+        <button class="switch" id="pause" role="switch" aria-checked="false" aria-label="Pausar controle"><i></i></button>
+      </article>
+    </aside>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="qr-onda-global.js"></script>
+<script defer src="panel.js"></script>
+</body>
+</html>

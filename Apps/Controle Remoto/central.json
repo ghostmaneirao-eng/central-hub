@@ -1,0 +1,75 @@
+{
+  "id": "remote",
+  "name": "Controle Remoto",
+  "pasta": "Controle Remoto",
+  "kind": "PC pelo celular",
+  "description": "Use o celular como mouse, teclado e controle do PC. O QR de pareamento aparece aqui na Central, renova sozinho a cada 90 segundos e só vale para um celular.",
+  "category": "ferramenta",
+  "port": 47801,
+  "glyph": "📱",
+  "hue": 225,
+  "actions": [
+    {
+      "label": "Abrir",
+      "command": "servidor.cmd --no-open",
+      "url": "http://127.0.0.1:47801/"
+    }
+  ],
+  "targets": [
+    "*.bak",
+    "*.old",
+    "*.log"
+  ],
+  "spec": {
+    "dirs": [],
+    "files": [],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "optional": {
+    "dirs": [],
+    "files": [],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "keep": [
+    "Node.js (compartilhado)",
+    "Aparelhos pareados (config.json)"
+  ],
+  "pacote": {
+    "versao": "1.1.2",
+    "atalho": "servidor.cmd --open",
+    "requer": [
+      "node>=20"
+    ],
+    "instalar": [
+      {
+        "nome": "Bibliotecas do Controle Remoto",
+        "executar": "npm ci --omit=dev --no-audit --no-fund",
+        "se": "package-lock.json"
+      }
+    ],
+    "ignorar": [
+      "test"
+    ],
+    "privado": [
+      "config.json",
+      "cert"
+    ],
+    "necessidades": [
+      "Node.js 20 ou mais novo: roda o servidor",
+      "Bibliotecas (ws, qrcode, selfsigned): instaladas automaticamente",
+      "PowerShell 5.1 (já vem no Windows): move o mouse e envia as teclas",
+      "Celular e PC na mesma rede Wi-Fi, e liberar o programa no firewall quando o Windows perguntar",
+      "Internet na primeira instalação (para baixar o que falta)"
+    ]
+  }
+}

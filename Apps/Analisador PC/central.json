@@ -1,0 +1,34 @@
+{
+  "id": "analisador-pc",
+  "name": "Analisador PC",
+  "pasta": "Analisador PC",
+  "kind": "Peças, gargalo e upgrades",
+  "description": "Detecta as peças do PC (processador, placa-mãe, memória, placa de vídeo, discos, fonte e monitores), mostra uso e temperatura em gráficos ao vivo, roda testes leves, aponta o gargalo e explica cada peça em português simples. Monta os upgrades com prioridade, compatibilidade e preços de lojas brasileiras (link e data de cada preço) dentro do seu orçamento, e a config ideal para o seu uso. Tem o PC em 3D no seu setup (mesa e monitores): desmonte, monte passo a passo, veja o upgrade no lugar e troque qualquer peça por um modelo .glb seu. Não compra nada.",
+  "category": "ferramenta",
+  "port": 47850,
+  "parar": "/api/admin/shutdown",
+  "glyph": "🩺",
+  "hue": 38,
+  "actions": [
+    { "label": "Abrir", "command": "servidor.cmd", "url": "http://127.0.0.1:47850/" },
+    { "label": "Janela própria", "command": "Iniciar.bat", "window": true }
+  ],
+  "targets": ["*.tmp", "*.log"],
+  "spec": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
+  "optional": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
+  "keep": ["Node.js (compartilhado)", "dados/ (seu perfil e os preços atualizados)"],
+  "pacote": {
+    "versao": "1.1.0",
+    "requer": ["node>=20"],
+    "instalar": [],
+    "ignorar": ["test", "tools", "dados"],
+    "privado": ["dados"],
+    "necessidades": [
+      "Node.js 20 ou mais novo: roda o servidor (sem bibliotecas extras)",
+      "PowerShell 5.1 (já vem no Windows): lê as peças, só leitura",
+      "Driver NVIDIA (nvidia-smi): uso, temperatura e VRAM da placa de vídeo",
+      "Opcional: LibreHardwareMonitor com o servidor web ligado (porta 8085) para a temperatura do processador",
+      "Internet: só para atualizar os preços"
+    ]
+  }
+}

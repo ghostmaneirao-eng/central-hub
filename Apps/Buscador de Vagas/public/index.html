@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c0f">
+<title>Buscador de Vagas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/padrao-apps.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/cv.css">
+<link rel="stylesheet" href="/editor.css">
+<script type="module" src="/app.js"></script>
+<script type="module" src="/fundo.js"></script>
+<script defer src="/cursor-central.js"></script>
+</head>
+<body>
+<div class="fundo-fios" aria-hidden="true"></div>
+<main class="palco" id="palco">
+  <header class="cabeca">
+    <h1 class="nome" aria-label="Buscador de Vagas"><span aria-hidden="true" id="nome"></span></h1>
+    <p class="mut" id="sub">Design gráfico, edição de vídeo e motion design numa lista só.</p>
+  </header>
+
+  <nav class="filtros" aria-label="Filtrar vagas" id="filtros"></nav>
+
+  <section class="melhorar fosco hidden" id="melhorar" aria-labelledby="melhorar-t">
+    <h2 id="melhorar-t">Para ir melhor</h2>
+    <p class="mut small">O que as vagas que combinam com você mais pedem e ainda não está no seu currículo.</p>
+    <ul class="chips" id="lacunas"></ul>
+  </section>
+
+  <ul class="lista" id="lista" aria-live="polite"></ul>
+  <div class="vazio hidden" id="vazio"></div>
+
+  <footer class="dock">
+    <div class="dest fosco" role="status"><i id="ponto"></i><span id="estado">Carregando…</span></div>
+    <div class="dock-acoes">
+      <button class="dock-btn" id="b-buscar" type="button" title="Buscar vagas agora" aria-label="Buscar vagas agora"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
+      <button class="dock-btn" id="b-colar" type="button" title="Colar vaga de outro site" aria-label="Colar vaga de outro site"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="dock-btn" id="b-sites" type="button" title="Buscar no LinkedIn, Indeed, Glassdoor…" aria-label="Buscar nos outros sites"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
+      <button class="dock-btn" id="b-curriculo" type="button" title="Montar meu currículo visual" aria-label="Montar meu currículo visual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></button>
+      <button class="dock-btn" id="b-perfil" type="button" title="Seu perfil e currículo" aria-label="Seu perfil e currículo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><b class="selo hidden" id="selo-perfil">!</b></button>
+    </div>
+  </footer>
+</main>
+
+<section class="editor hidden" id="editor" aria-labelledby="ed-t" data-vista="editar">
+  <header class="ed-topo">
+    <button class="botao" id="ed-voltar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Vagas</button>
+    <div class="ed-titulo">
+      <h1 id="ed-t" tabindex="-1">Meu currículo</h1>
+      <p class="mut small"><span id="ed-salvo">Salvo</span> · preencha as etapas e veja ao lado</p>
+    </div>
+    <div class="ed-acoes">
+      <button class="botao" id="ed-importar" type="button" title="Preenche com o texto do currículo salvo no Perfil">Preencher com meu texto</button>
+      <button class="botao" id="ed-html" type="button">Baixar HTML</button>
+      <button class="botao primario vidro-azul" id="ed-baixar" type="button">Baixar PDF</button>
+    </div>
+  </header>
+  <div class="ed-pdf fosco hidden" id="ed-pdf" role="status"></div>
+  <nav class="ed-vistas" aria-label="Alternar entre editar e ver">
+    <button class="pilula" type="button" data-ed-vista="editar" aria-pressed="true">Editar</button>
+    <button class="pilula" type="button" data-ed-vista="ver" aria-pressed="false">Ver currículo</button>
+  </nav>
+  <div class="ed-grade">
+    <form class="ed-form" id="ed-form"></form>
+    <div class="ed-previa" id="ed-previa-caixa">
+      <p class="ed-aviso hidden" id="ed-aviso-pagina" role="status">Passou de 1 página. Encurte textos, esconda uma seção ou mova algo para a coluna.</p>
+      <div class="ed-folha" id="ed-folha"><div class="ed-cv" id="ed-cv"></div></div>
+    </div>
+  </div>
+</section>
+
+<div class="veu hidden" id="veu"></div>
+<aside class="folha fosco hidden" id="folha" role="dialog" aria-modal="true" aria-labelledby="folha-t">
+  <header class="folha-topo">
+    <h2 id="folha-t"></h2>
+    <button class="botao icone" id="fechar" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div class="folha-corpo" id="folha-corpo"></div>
+</aside>
+
+<div class="toast fosco hidden" id="toast" role="alert"></div>
+<article class="impressao" id="impressao" aria-hidden="true"></article>
+</body>
+</html>

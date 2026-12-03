@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compartilhar Tela</title>
+<link rel="icon" href="/icone.svg">
+<link rel="stylesheet" href="/padrao-apps.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/host.js"></script>
+<script type="module" src="/fundo.js"></script>
+<script defer src="/cursor-central.js"></script>
+</head>
+<body>
+<div class="fundo-fios" aria-hidden="true"></div>
+<header class="topo">
+  <div class="marca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Compartilhar Tela</div>
+  <span class="selo" id="estado" role="status" aria-live="polite"><i></i><span>Conectando…</span></span>
+  <span class="grow"></span>
+  <div class="abas" role="tablist" aria-label="Seções">
+    <button role="tab" id="aba-transmissao" aria-selected="true" aria-controls="painel-transmissao">Transmissão</button>
+    <button role="tab" id="aba-servidor" aria-selected="false" aria-controls="painel-servidor">Servidor</button>
+  </div>
+</header>
+
+<main>
+  <section id="painel-transmissao" role="tabpanel" aria-labelledby="aba-transmissao">
+    <!-- antes de transmitir -->
+    <div id="inicio" class="cartao centro largo">
+      <header><h1>Compartilhar minha tela</h1></header>
+      <p class="lead">Escolha o que mostrar. Quem assiste entra por um código ou QR, pelo navegador, sem instalar nada.</p>
+      <div class="segmento" role="radiogroup" aria-label="O que compartilhar" id="modo">
+        <button role="radio" aria-checked="true" data-modo="monitor">Tela inteira</button>
+        <button role="radio" aria-checked="false" data-modo="janela">Janela ou aba</button>
+      </div>
+      <p class="mut small" id="modo-dica">Tela inteira é a mais fluida. Para mostrar só um programa, deixe ele em tela cheia.</p>
+      <div id="escolha" class="escolha hidden">
+        <div class="linha"><b>Escolha a tela</b><small class="mut">captura pela placa de vídeo</small><span class="grow"></span><button class="botao fantasma mini" id="atualizar-fontes">Atualizar</button></div>
+        <div class="fontes" id="fontes" role="radiogroup" aria-label="Tela para compartilhar"></div>
+        <button class="botao fantasma mini" id="usar-navegador">Usar o seletor do navegador</button>
+      </div>
+      <div class="opcao"><span><b>Som do computador</b><small>Quem assiste ouve o que toca no PC.</small></span><button class="interruptor" role="switch" aria-checked="true" id="som" aria-label="Som do computador"></button></div>
+      <div class="opcao"><span><b>Aprovar quem entra</b><small>Você libera cada pessoa antes de ela ver a tela.</small></span><button class="interruptor" role="switch" aria-checked="false" id="aprovar" aria-label="Aprovar quem entra"></button></div>
+      <p class="aviso erro hidden" id="erro-inicio" role="alert"></p>
+      <button class="botao primario grande" id="iniciar">Escolher tela e iniciar</button>
+      <button class="botao fantasma mini" id="copiar-painel">Copiar o endereço do painel</button>
+    </div>
+
+    <!-- ao vivo -->
+    <div id="aovivo" class="vivo-grade hidden">
+      <div class="cartao">
+        <div class="previa">
+          <video id="previa" muted playsinline autoplay></video>
+          <div class="oculta hidden" id="previa-oculta"><p>Prévia oculta para não aparecer dentro da própria transmissão.<br><button class="botao mini" id="mostrar-previa">Mostrar mesmo assim</button></p></div>
+          <span class="selo vivo" id="selo-vivo"><i></i><span>Ao vivo</span></span>
+        </div>
+        <div class="numeros" aria-live="off">
+          <div><b id="n-fps">–</b><small>quadros por segundo</small></div>
+          <div><b id="n-mbps">–</b><small>Mbps enviados</small></div>
+          <div><b id="n-res">–</b><small>resolução</small></div>
+          <div><b id="n-qual">–</b><small id="n-qual-motivo">qualidade</small></div>
+        </div>
+        <div class="chips hidden" id="chips" role="group" aria-label="Trocar para"></div>
+        <p class="mut small hidden" id="dica-atalhos"></p>
+        <p class="aviso hidden" id="aviso-vivo" role="status"></p>
+        <div class="linha">
+          <button class="botao" id="pausar">Pausar</button>
+          <button class="botao" id="trocar">Trocar tela</button>
+          <button class="botao" id="alternar-previa">Ocultar prévia</button>
+          <span class="grow"></span>
+          <div class="opcao" style="gap:8px"><small class="mut">Som</small><button class="interruptor" role="switch" aria-checked="true" id="som-vivo" aria-label="Som do computador ao vivo"></button></div>
+          <button class="botao perigo" id="parar">Parar</button>
+        </div>
+      </div>
+
+      <div style="display:grid;gap:24px">
+        <div class="cartao">
+          <header><h2>Código da sala</h2><span class="grow"></span><button class="botao fantasma mini" id="novo-codigo">Novo código</button></header>
+          <div class="codigo" id="codigo" aria-live="polite" aria-label="Código da sala"></div>
+          <div class="giro" id="giro"><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="fundo" cx="10" cy="10" r="8"/><circle class="arco" id="giro-arco" cx="10" cy="10" r="8" stroke-dasharray="50.27" stroke-dashoffset="0"/></svg><span id="giro-txt">muda em 3:00</span></div>
+          <div class="linha"><button class="botao mini" id="copiar-link">Copiar link</button><button class="botao mini" id="copiar-codigo">Copiar código</button></div>
+          <div class="qr">
+            <div class="img" id="qr" role="img" aria-label="QR para entrar na sala"></div>
+            <div style="display:grid;gap:4px"><b>QR de entrada</b><small class="mut">Entra direto, sem senha nem aprovação. Vale uma vez e renova sozinho.</small><small class="mut" id="qr-txt"></small></div>
+          </div>
+          <div class="aviso hidden" id="aviso-link"><span id="aviso-link-txt"></span><div class="linha"><button class="botao mini" id="ligar-link">Ligar link público</button></div></div>
+        </div>
+        <div class="cartao">
+          <header><h2>Quem está assistindo</h2><span class="grow"></span><div class="opcao" style="gap:8px"><small class="mut">Aprovar</small><button class="interruptor" role="switch" aria-checked="false" id="aprovar-vivo" aria-label="Aprovar quem entra"></button></div></header>
+          <ul class="lista" id="espectadores" aria-live="polite"></ul>
+          <p class="vazio" id="sem-espectadores">Ninguém ainda. Mande o código ou o QR.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="painel-servidor" role="tabpanel" aria-labelledby="aba-servidor" class="hidden">
+    <div class="duas">
+      <div class="cartao">
+        <header><h2>Link público</h2><span class="grow"></span><button class="interruptor" role="switch" aria-checked="false" id="tunel" aria-label="Acesso pela internet"></button></header>
+        <p class="mut small">Para quem está em outra internet. Usa o Cloudflare Tunnel; o endereço temporário muda cada vez que liga.</p>
+        <dl class="kv"><dt>Estado</dt><dd id="tunel-estado">–</dd><dt>Endereço</dt><dd id="tunel-url" class="mono">–</dd></dl>
+        <p class="aviso erro hidden" id="tunel-erro"></p>
+        <div class="linha"><button class="botao mini hidden" id="instalar-tunel">Instalar cloudflared</button></div>
+      </div>
+      <div class="cartao">
+        <header><h2>Servidor</h2></header>
+        <dl class="kv" id="servidor-info"></dl>
+      </div>
+    </div>
+    <div class="cartao" style="margin-top:24px">
+      <header><h2>Registro</h2><span class="grow"></span><button class="botao mini" id="copiar-registro">Copiar registro</button></header>
+      <ul class="registro" id="registro" aria-live="off"></ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c0f">
+<title>Gerenciador Steam</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/padrao-apps.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+<script type="module" src="/fundo.js"></script>
+<script defer src="/cursor-central.js"></script>
+</head>
+<body>
+<div class="fundo-fios" aria-hidden="true"></div>
+<main class="palco" id="palco">
+  <header class="cabeca">
+    <h1 class="nome" aria-label="Gerenciador Steam"><span aria-hidden="true" id="nome"></span></h1>
+    <p class="mut" id="sub">A sua Steam: todos os jogos, o próximo da roleta, conquistas, cartas e guias.</p>
+  </header>
+
+  <nav class="filtros" aria-label="Vistas" id="vistas">
+    <button class="pilula" type="button" data-vista="biblioteca" aria-pressed="true">Biblioteca <em id="n-jogos"></em></button>
+    <button class="pilula" type="button" data-vista="roleta" aria-pressed="false">Roleta</button>
+    <button class="pilula" type="button" data-vista="cartas" aria-pressed="false">Cartas <em id="n-cartas"></em></button>
+    <button class="pilula hidden" type="button" data-vista="jogo" aria-pressed="false" id="p-jogo">Jogo</button>
+  </nav>
+
+  <section class="vista" id="v-biblioteca"></section>
+  <section class="vista hidden" id="v-roleta"></section>
+  <section class="vista hidden" id="v-cartas"></section>
+  <section class="vista hidden" id="v-jogo"></section>
+
+  <footer class="dock">
+    <div class="dest fosco" role="status"><i id="ponto"></i><span id="estado">Abrindo…</span></div>
+    <div class="dock-acoes">
+      <button class="dock-btn" id="b-atualizar" type="button" title="Atualizar a biblioteca" aria-label="Atualizar a biblioteca"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+      <button class="dock-btn" id="b-varrer" type="button" title="Vasculhar: o bot conta as conquistas de todos os jogos da biblioteca" aria-label="Vasculhar as conquistas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></button>
+      <button class="dock-btn" id="b-config" type="button" title="Configurar: chave da Steam, conta e Família" aria-label="Configurar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
+    </div>
+  </footer>
+</main>
+
+<div class="veu hidden" id="veu"></div>
+<aside class="folha fosco hidden" id="folha" role="dialog" aria-modal="true" aria-labelledby="folha-t">
+  <header class="folha-topo">
+    <h2 id="folha-t" tabindex="-1"></h2>
+    <button class="botao icone" id="fechar" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div class="folha-corpo" id="folha-corpo"></div>
+</aside>
+<div class="toast fosco hidden" id="toast" role="status"></div>
+</body>
+</html>

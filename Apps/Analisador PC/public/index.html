@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c0f">
+<title>Analisador PC</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/padrao-apps.css">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+<script type="module" src="/fundo.js"></script>
+<script defer src="/cursor-central.js"></script>
+</head>
+<body>
+<div class="fundo-fios" aria-hidden="true"></div>
+<main class="palco" id="palco">
+  <header class="cabeca">
+    <h1 class="nome" aria-label="Analisador PC"><span aria-hidden="true" id="nome"></span></h1>
+    <p class="mut" id="sub">O seu PC por dentro: peças, gargalo e o que vale trocar.</p>
+  </header>
+
+  <nav class="filtros" aria-label="Vistas" id="vistas">
+    <button class="pilula" type="button" data-vista="geral" aria-pressed="true">Visão geral</button>
+    <button class="pilula" type="button" data-vista="pecas" aria-pressed="false">Peças <em id="n-pecas"></em></button>
+    <button class="pilula" type="button" data-vista="pc3d" aria-pressed="false">PC 3D</button>
+    <button class="pilula" type="button" data-vista="vivo" aria-pressed="false">Ao vivo</button>
+    <button class="pilula" type="button" data-vista="upgrades" aria-pressed="false">Upgrades <em id="n-upgrades"></em></button>
+    <button class="pilula" type="button" data-vista="ideal" aria-pressed="false">Config ideal</button>
+  </nav>
+
+  <section class="vista" id="v-geral" aria-live="polite"></section>
+  <section class="vista hidden" id="v-pecas"><ul class="lista" id="lista-pecas"></ul></section>
+  <section class="vista hidden" id="v-pc3d">
+    <div class="palco3d fosco" id="palco3d">
+      <div class="p3-topo">
+        <nav class="filtros p3-vistas" aria-label="Câmera">
+          <button class="pilula" type="button" data-cam="setup" aria-pressed="true">Setup</button>
+          <button class="pilula" type="button" data-cam="gabinete" aria-pressed="false">Gabinete</button>
+        </nav>
+        <div class="p3-acoes">
+          <button class="botao" type="button" id="p3-desmontar">Desmontar</button>
+          <button class="botao" type="button" id="p3-montar">Montar</button>
+          <button class="botao primario vidro-azul" type="button" id="p3-passo">Montar passo a passo</button>
+        </div>
+      </div>
+      <p class="p3-passo fosco hidden" id="p3-legenda" role="status"></p>
+      <span class="p3-dica hidden" id="p3-dica" aria-hidden="true"></span>
+      <p class="p3-ajuda mut small" id="p3-ajuda">Arraste para girar · roda do mouse para aproximar · clique numa peça para ver o que é · clique de novo para tirar ou encaixar</p>
+      <div class="carregando" id="p3-carregando"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4M14 2v4M10 18v4M14 18v4M2 10h4M2 14h4M18 10h4M18 14h4"/></svg>Montando o seu PC em 3D…</div>
+    </div>
+    <div class="p3-rodape">
+      <ul class="chips" id="p3-pecas" aria-label="Peças do gabinete"></ul>
+      <div class="p3-extra">
+        <button class="botao" type="button" id="p3-upgrade" aria-pressed="false">Ver com o upgrade</button>
+        <button class="botao" type="button" id="p3-modelos">Meus modelos 3D</button>
+      </div>
+    </div>
+  </section>
+  <section class="vista hidden" id="v-vivo">
+    <div class="graficos" id="graficos"></div>
+    <div class="cartao fosco">
+      <div class="cartao-topo">
+        <h2>Cada thread do processador</h2>
+        <p class="mut small" id="nucleos-legenda"></p>
+      </div>
+      <div class="nucleos" id="nucleos" aria-hidden="true"></div>
+    </div>
+    <div class="cartao fosco" id="testes"></div>
+  </section>
+  <section class="vista hidden" id="v-upgrades"></section>
+  <section class="vista hidden" id="v-ideal"></section>
+
+  <footer class="dock">
+    <div class="dest fosco" role="status"><i id="ponto"></i><span id="estado">Lendo as peças…</span></div>
+    <div class="dock-acoes">
+      <button class="dock-btn" id="b-testes" type="button" title="Rodar os testes leves (~15 s)" aria-label="Rodar os testes leves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7z"/></svg></button>
+      <button class="dock-btn" id="b-precos" type="button" title="Atualizar os preços" aria-label="Atualizar os preços"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+      <button class="dock-btn" id="b-reler" type="button" title="Ler as peças de novo" aria-label="Ler as peças de novo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4M14 2v4M10 18v4M14 18v4M2 10h4M2 14h4M18 10h4M18 14h4"/></svg></button>
+      <button class="dock-btn" id="b-perfil" type="button" title="Uso, orçamento e fonte" aria-label="Uso, orçamento e fonte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
+    </div>
+  </footer>
+</main>
+
+<div class="veu hidden" id="veu"></div>
+<aside class="folha fosco hidden" id="folha" role="dialog" aria-modal="true" aria-labelledby="folha-t">
+  <header class="folha-topo">
+    <h2 id="folha-t" tabindex="-1"></h2>
+    <button class="botao icone" id="fechar" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div class="folha-corpo" id="folha-corpo"></div>
+</aside>
+<div class="toast fosco hidden" id="toast" role="status"></div>
+</body>
+</html>

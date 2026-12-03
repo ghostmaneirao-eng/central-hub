@@ -1,0 +1,110 @@
+/* Padrao visual da Central nas paginas proprias dos apps (Compartilhar Tela, Controle Remoto).
+   Copia igual nos dois apps; a fonte da verdade e ui/src/styles/padrao.css.
+   - azul unico da Central, e todo azul "cheio" e azul fosco flat com degrade de tons de azul correndo devagar
+   - cartoes e janelas com textura fosca
+   - fundo de Fios (o do Download Media Tool) fixo atras de tudo (fios.js + .fundo-fios)
+   - tudo parado com "reduzir movimento" */
+
+/* fonte da Central (Roboto Flex, eixo de peso) */
+@font-face {
+  font-family: "Roboto Flex Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 1000;
+  src: url("roboto-flex.woff2") format("woff2");
+}
+
+:root {
+  --fonte-central: "Roboto Flex Variable", "Segoe UI Variable Text", system-ui, sans-serif;
+  --azul: #3b9cff;
+  --azul-escuro: #1f5eff;
+  --azul-claro: #7cc6ff;
+  --azul-fundo: #1747c9;
+  /* azul fosco flat: so tons de azul, com o ruido por cima; sem brilho nem sombra */
+  --vidro-azul-degrade: linear-gradient(115deg, var(--azul-fundo) 0%, var(--azul-escuro) 22%, var(--azul) 45%, #5fb4ff 60%, var(--azul-escuro) 80%, var(--azul-fundo) 100%);
+  --ruido: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='r'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0'/></filter><rect width='100%' height='100%' filter='url(%23r)'/></svg>");
+}
+
+/* fundo de Fios */
+.fundo-fios {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+/* o conteudo principal fica acima do fundo (so o main: cabecalhos sticky e telas fixas mantem o proprio posicionamento) */
+.fundo-fios ~ main {
+  position: relative;
+  z-index: 1;
+}
+
+/* vidro azul em movimento */
+.vidro-azul {
+  color: #fff !important;
+  background-color: var(--azul-escuro) !important;
+  background-image: var(--ruido), var(--vidro-azul-degrade) !important;
+  background-size:
+    160px 160px,
+    260% 100% !important;
+  border-color: color-mix(in srgb, var(--azul-claro) 35%, transparent) !important;
+  box-shadow: none !important;
+  animation: vidro-azul-corre 9s ease-in-out infinite alternate;
+}
+@keyframes vidro-azul-corre {
+  from {
+    background-position:
+      0 0,
+      0% 50%;
+  }
+  to {
+    background-position:
+      0 0,
+      100% 50%;
+  }
+}
+
+/* textura fosca */
+.fosco {
+  background-image: var(--ruido), linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)) !important;
+  background-color: color-mix(in srgb, #1c1c22 72%, transparent) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  backdrop-filter: blur(24px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 30px 70px -24px rgba(0, 0, 0, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vidro-azul {
+    animation: none;
+  }
+}
+
+/* botoes (2026-11-26): brancos no hover, o que ja e branco inverte para preto, bounce no clique */
+.botao, .pilula, .btn, .interruptor {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, filter 180ms ease, transform 460ms cubic-bezier(0.34, 1.8, 0.5, 1);
+}
+.botao:active:not(:disabled), .pilula:active, .btn:active, .interruptor:active {
+  transform: scale(0.9);
+  transition: transform 90ms ease-out, background-color 90ms ease-out, color 90ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .botao:not(.primario):not(.perigo):hover:not(:disabled), .pilula:hover, .btn.ghost:hover {
+    background: #fff;
+    color: #000;
+    border-color: #fff;
+    filter: none;
+  }
+}
+.botao:not(.primario):not(.perigo):active:not(:disabled), .pilula:active, .btn.ghost:active {
+  background: #000;
+  color: #fff;
+  border-color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .botao, .pilula, .btn, .interruptor { transform: none !important; }
+}
+
+/* foco do teclado igual em todas as paginas */
+:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }

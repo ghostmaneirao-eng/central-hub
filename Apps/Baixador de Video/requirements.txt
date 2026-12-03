@@ -1,0 +1,7 @@
+yt-dlp[default,curl-cffi]
+requests
+pillow
+curl-cffi
+pystray
+uiautomation
+pywebview

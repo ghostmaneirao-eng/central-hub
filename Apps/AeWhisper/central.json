@@ -1,0 +1,108 @@
+{
+  "id": "aewhisper",
+  "category": "servidor",
+  "port": 5000,
+  "native": "aewhisper",
+  "name": "AeWhisper",
+  "glyph": "🎙️",
+  "hue": 22,
+  "kind": "Legendas no After Effects",
+  "description": "Gera legendas animadas no After Effects a partir da fala. Transcreve com WhisperX na sua GPU, permite revisar e corrigir palavra por palavra e aplica a animação direto na composição.",
+  "actions": [
+    {
+      "label": "Rodar",
+      "command": "INICIAR SERVIDOR.bat"
+    }
+  ],
+  "targets": [
+    "__pycache__",
+    "*.bak",
+    "*.old",
+    "*.log"
+  ],
+  "spec": {
+    "dirs": [
+      "%APPDATA%\\AeWhisper"
+    ],
+    "files": [
+      "C:\\Program Files\\Adobe\\Adobe After Effects 2026\\Support Files\\Scripts\\ScriptUI Panels\\AeWhisper.jsx"
+    ],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "optional": {
+    "dirs": [],
+    "files": [],
+    "run_values": [],
+    "pip": [],
+    "ollama": [],
+    "winget": [],
+    "npm": [],
+    "tasks": []
+  },
+  "keep": [
+    "Cache de modelos do Hugging Face (pode ser usado por outros apps)",
+    "After Effects"
+  ],
+  "iface": {
+    "status": "nao",
+    "stack": "só API (Flask/Waitress) + painel dentro do After Effects",
+    "ideas": [
+      "Criar o Painel do servidor na Central: status do /health, GPU, modelo carregado e tamanho da fila.",
+      "Lista de jobs ao vivo (/jobs) com progresso animado e botões pausar e retomar (/queue/pause e /queue/resume).",
+      "Log ao vivo e aviso de sucesso (receita toast do transitions.dev) quando uma legenda terminar.",
+      "Aba de correções aprendidas (/learn) com busca, edição e exclusão."
+    ]
+  },
+  "tips": [
+    {
+      "text": "O ambiente .venv tem 5,4 GB: conferir se há torch duplicado (CPU + CUDA) e reinstalar só o CUDA.",
+      "done": true,
+      "note": "Verificado: só há um torch (2.5.1+cu121); o peso vem do CUDA, não de duplicata."
+    },
+    {
+      "text": "server_dir.txt guardava um caminho errado (server\\server): o painel deveria achar o servidor por caminho relativo ao AeWhisper.jsx.",
+      "done": true,
+      "note": "Caminho corrigido para Apps\\AeWhisper\\server."
+    },
+    {
+      "text": "Criar `node tools/build.js --install` que já copia o AeWhisper.jsx para a pasta ScriptUI Panels do After Effects.",
+      "done": true,
+      "note": "Pronto: node tools/build.js --install."
+    },
+    {
+      "text": "Rotacionar server.log e learned_corrections.json.bak automaticamente (manter só os 3 últimos).",
+      "done": true,
+      "note": "Limpar da Central remove server.log e .bak."
+    }
+  ],
+  "pacote": {
+    "versao": "1.0.1",
+    "requer": [
+      "python>=3.10"
+    ],
+    "instalar": [
+      {
+        "nome": "Ambiente do AeWhisper (Python + IA de legenda: pode levar varios minutos)",
+        "executar": "powershell -NoProfile -ExecutionPolicy Bypass -File server\\install.ps1 < nul",
+        "se": "server/install.ps1"
+      }
+    ],
+    "ignorar": [
+      "*.lnk",
+      "server/server.log",
+      "server/.venv",
+      "server/install_log.txt"
+    ],
+    "privado": [
+      "server/learned_corrections.json",
+      "server/server_config.json"
+    ],
+    "aviso": "O AeWhisper baixa modelos de IA de legenda (gigabytes) na primeira execucao."
+  },
+  "pasta": "AeWhisper"
+}
