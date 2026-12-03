@@ -730,7 +730,7 @@ function Invoke-InstallCmd {
 
 # ---------------------------------------------------------------- list
 function Invoke-List {
-  $l = @(Get-AppsInstalados | ForEach-Object { $est = Join-Path $_.pasta '.instalado.json'; [pscustomobject]@{ id = $_.id; nome = $_.nome; pasta = $_.pasta; estado = $(if (Test-Path $est) { Read-Json $est } else { $null }) } })
+  $l = @(Get-AppsInstalados | ForEach-Object { $est = Join-Path $_.pasta '.instalado.json'; [pscustomobject]@{ id = $_.id; nome = $_.nome; pasta = $_.pasta; estado = $(if (Test-Path $est) { $e = Read-Json $est; $e.versao = Versao-Instalada $_; $e } else { $null }) } })
   if ($Json) { Emit-Resultado @{ ok = $true; raiz = $Script:RaizAtual; apps = $l; compartilhaveis = @(Get-AppsInstalados | ForEach-Object { $pk = Get-Pacote $_.manifesto; $tam = 0; if ($pk.compartilhavel) { $tam = [long](@(Get-Arquivos $_.pasta ($Script:IgnorarPadrao + $pk.ignorar + $pk.privado)) | Measure-Object Tam -Sum).Sum }; @{ id = $_.id; compartilhavel = $pk.compartilhavel; aviso = $pk.aviso; versao = $pk.versao; requer = $pk.requer; tamanho = $tam } }) } ; return }
   foreach ($a in $l) { Log ("  {0,-14} {1}  ({2})" -f $a.id, $a.nome, $a.pasta) }
 }
