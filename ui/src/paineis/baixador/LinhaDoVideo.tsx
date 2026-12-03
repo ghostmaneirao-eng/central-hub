@@ -4,12 +4,13 @@
 // Pelo teclado os botoes aparecem com o foco (:focus-within); em tela de toque ficam sempre visiveis.
 import { motion } from "motion/react";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { EASE_PAGINA } from "../../lib/movimento";
 import { Desenho, Icone } from "../../ui/Icones";
 import { DESENHO_DO_TIPO } from "./formato";
 
 export type EstadoLinha = "novo" | "lendo" | "erro" | "fila" | "baixando" | "pronto" | "gone";
 
+/** Mola sem quique: o progresso chega em saltos e a barra desliza de um ate o outro. */
+const CONTINUO = { type: "spring", stiffness: 45, damping: 16, mass: 1 } as const;
 const R = 20;
 const VOLTA = 2 * Math.PI * R;
 
@@ -29,9 +30,11 @@ export interface PropsLinhaDoVideo {
   aoApagar?: () => void;
   aoArquivar?: () => void;
   cancelar?: () => void;
+  /** Id do download desta linha (para a animacao de "foi para a pasta"). */
+  marca?: string;
 }
 
-export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, erro, children, baixar, aoApagar, aoArquivar, cancelar }: PropsLinhaDoVideo) {
+export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, erro, children, baixar, aoApagar, aoArquivar, cancelar, marca }: PropsLinhaDoVideo) {
   const [pedindo, setPedindo] = useState(false);
   const emAndamento = pedindo || estado === "baixando" || estado === "fila";
   const podeBaixar = !!baixar && !emAndamento && (estado === "novo" || estado === "erro");
@@ -51,7 +54,7 @@ export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, err
   const temAcoes = podeBaixar || (emAndamento && !!cancelar) || (!!aoArquivar && !emAndamento) || !!aoApagar;
 
   return (
-    <div className="vr-wrap">
+    <div className="vr-wrap" data-marca={marca}>
       <div className={`vrow ${emAndamento && estado === "novo" ? "baixando" : estado}`} style={{ "--pc": cor } as CSSProperties}>
         {thumb && <span className="vr-back" style={{ backgroundImage: `url("${thumb}")` }} aria-hidden="true" />}
         <div className="vr-thumb" style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined}>
@@ -74,7 +77,7 @@ export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, err
                 strokeDasharray={VOLTA}
                 initial={false}
                 animate={{ strokeDashoffset: VOLTA * (1 - Math.max(0.04, (pct ?? 0) / 100)) }}
-                transition={{ duration: 0.45, ease: EASE_PAGINA }}
+                transition={CONTINUO}
                 transform="rotate(-90 24 24)"
               />
             </svg>
@@ -122,7 +125,7 @@ export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, err
         )}
         {emAndamento && (
           <div className="vr-bar">
-            <motion.span initial={false} animate={{ scaleX: (pct ?? 0) / 100 }} transition={{ duration: 0.26, ease: "easeOut" }} style={{ background: cor }} />
+            <motion.span initial={false} animate={{ scaleX: (pct ?? 0) / 100 }} transition={CONTINUO} style={{ background: cor }} />
           </div>
         )}
       </div>

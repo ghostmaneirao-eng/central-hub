@@ -200,6 +200,28 @@ function montarVivo() {
       el('span', { class: 'legenda' }, ''))));
 }
 
+/** Numero que corre do valor anterior ate o novo. */
+function rolar(alvo, v, un) {
+  if (v == null) {
+    delete alvo.dataset.v;
+    return alvo.replaceChildren('—');
+  }
+  const de = alvo.dataset.v === undefined ? v : Number(alvo.dataset.v);
+  alvo.dataset.v = v;
+  const texto = document.createTextNode(String(v));
+  alvo.replaceChildren(texto, el('small', {}, un));
+  if (de === v || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const t0 = performance.now();
+  const passo = (t) => {
+    if (!texto.isConnected) return;
+    const k = Math.min(1, Math.max(0, (t - t0) / 600));
+    texto.data = String(k < 1 ? Math.round(de + (v - de) * (1 - (1 - k) ** 3)) : v);
+    if (k < 1) requestAnimationFrame(passo);
+  };
+  texto.data = String(Math.round(de));
+  requestAnimationFrame(passo);
+}
+
 function desenharVivo() {
   if (vista !== 'vivo' || !pontos.length) return;
   const ult = pontos.at(-1);
@@ -208,7 +230,7 @@ function desenharVivo() {
   for (const g of GRAFICOS) {
     const caixa = $('g-' + g.id);
     const v = g.v(ult);
-    caixa.querySelector('.valor').replaceChildren(v == null ? '—' : String(v), el('small', {}, v == null ? '' : g.un));
+    rolar(caixa.querySelector('.valor'), v, g.un);
     caixa.querySelector('.legenda').textContent = g.leg(ult);
     desenharLinha(caixa.querySelector('canvas'), pontos.map(g.v), { max: g.max || 100, cor: corHex });
   }
@@ -443,6 +465,9 @@ async function removerModelo(tipo) {
 }
 
 /* ---------- render ---------- */
+/** Troca de aba com transicao do navegador (quando existe e o movimento nao esta reduzido). */
+const transicao = (f) => (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(f) : f());
+
 function trocarVista(v) {
   if (vista === 'pc3d' && v !== 'pc3d') pc3d?.setAtivo(false);
   if (v === 'pc3d') abrirPc3d();
@@ -471,6 +496,8 @@ function render() {
 }
 
 async function carregar() {
+  // aba escondida nao pergunta nada: sem perguntas o servidor para de medir
+  if (document.hidden && E) return void setTimeout(carregar, 8000);
   try {
     // so redesenha quando muda o que a pessoa le (nota, plano, testes); o pico de VRAM ao vivo nao reanima as linhas
     const chave = (x) => JSON.stringify([x?.pc, x?.perfil, x?.testes, x?.testando, x?.lendo, x?.analise?.nota, x?.analise?.plano, x?.catalogo?.atualizado]);
@@ -484,6 +511,7 @@ async function carregar() {
 }
 
 async function aoVivo() {
+  if (document.hidden) return void setTimeout(aoVivo, 2000);
   try {
     pontos = (await api('/api/ao-vivo')).pontos;
     desenharVivo();
@@ -500,7 +528,7 @@ function nomeSurgindo() {
 
 nomeSurgindo();
 montarVivo();
-for (const b of document.querySelectorAll('[data-vista]')) b.addEventListener('click', () => trocarVista(b.dataset.vista));
+for (const b of document.querySelectorAll('[data-vista]')) b.addEventListener('click', () => transicao(() => trocarVista(b.dataset.vista)));
 $('b-testes').addEventListener('click', () => {
   trocarVista('vivo');
   rodarTestes();

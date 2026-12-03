@@ -81,7 +81,9 @@ export function createArmazem(pasta, catalogoBase) {
   const ler = (n, padrao) => {
     try {
       return JSON.parse(fs.readFileSync(arq(n), 'utf8'));
-    } catch {
+    } catch (e) {
+      // arquivo ilegivel (nao o que so nao existe): guarda uma copia antes que o proximo gravar o substitua
+      if (e.code !== 'ENOENT') try { fs.copyFileSync(arq(n), arq(n) + '.bak'); } catch {}
       return padrao;
     }
   };
@@ -99,6 +101,8 @@ export function createArmazem(pasta, catalogoBase) {
       return meu && String(meu.atualizado) >= String(catalogoBase.atualizado) ? meu : catalogoBase;
     },
     salvarCatalogo: (c) => gravar('catalogo.json', c),
+    testes: () => ler('testes.json', null),
+    salvarTestes: (t) => gravar('testes.json', t),
     pastaModelos: path.join(pasta, 'modelos'),
   };
 }
@@ -120,7 +124,7 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, l
   let pc = null;
   let erroPc = null;
   let lendo = null;
-  let resultadosTestes = null;
+  let resultadosTestes = armazem.testes?.() ?? null;
   let testando = false;
   let atualizandoPrecos = false;
 
@@ -166,6 +170,7 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, l
         }
       }
       resultadosTestes = { cpu, ram, discos, quando: Date.now() };
+      armazem.salvarTestes?.(resultadosTestes);
     } finally {
       testando = false;
     }
@@ -174,6 +179,8 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, l
   async function api(req, res, rota) {
     const post = req.method === 'POST';
     if (req.method !== 'GET' && !postPermitido(req, port)) return json(res, 403, { erro: 'Pedido recusado.' });
+    // os sensores so medem enquanto alguem esta olhando
+    if ((rota === '/api/estado' || rota === '/api/ao-vivo') && req.method === 'GET') sensores.usar?.();
     if (rota === '/api/estado' && req.method === 'GET') return json(res, 200, estado());
     if (rota === '/api/ao-vivo' && req.method === 'GET') return json(res, 200, { pontos: sensores.pontos() });
     if (rota === '/api/reler' && post) {

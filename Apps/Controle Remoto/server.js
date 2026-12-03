@@ -15,7 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');     // o que o celular vê (HTTPS)
 const PANEL = path.join(__dirname, 'panel');       // o painel do PC (só 127.0.0.1): QR que renova, aparelhos, pausa
 const CONFIG_FILE = process.env.REMOTE_CONFIG || path.join(__dirname, 'config.json');
-const CERT_DIR = path.join(__dirname, 'cert');
+const CERT_DIR = process.env.REMOTE_CERT_DIR || path.join(__dirname, 'cert');
 const HTTPS_PORT = Number(process.env.PORT) || 47800;
 const CONTROL_PORT = HTTPS_PORT + 1;                // só 127.0.0.1: painel + API de controle
 const PAIR_TTL = Number(process.env.PAIR_TTL_MS) || 90_000;   // cada QR vale 90 s e só pode ser usado uma vez
@@ -26,7 +26,8 @@ const NO_CONTROL = process.env.REMOTE_NO_INPUT === '1';       // testes: não in
 const hashKey = k => crypto.createHash('sha256').update(String(k)).digest('hex');
 function loadConfig() {
   let cfg = {};
-  try { cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); } catch {}
+  try { cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); }
+  catch (e) { if (e.code !== 'ENOENT') try { fs.copyFileSync(CONFIG_FILE, CONFIG_FILE + '.bak'); } catch {} }   // estragado: guarda uma cópia antes de recomeçar
   let dirty = false;
   if (cfg.token) { delete cfg.token; dirty = true; }          // o token único antigo (valia para sempre) deixou de existir
   if (!Array.isArray(cfg.devices) || process.argv.includes('--revoke-all')) { cfg.devices = []; dirty = true; }
@@ -34,7 +35,7 @@ function loadConfig() {
   return cfg;
 }
 const config = loadConfig();
-const saveConfig = () => { try { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2)); } catch (e) { console.error('config:', e.message); } };
+const saveConfig = () => { try { fs.writeFileSync(CONFIG_FILE + '.tmp', JSON.stringify(config, null, 2)); fs.renameSync(CONFIG_FILE + '.tmp', CONFIG_FILE); } catch (e) { console.error('config:', e.message); } };
 
 // ---------- rede ----------
 function primaryIp() {   // IP da rede que realmente sai para o roteador (evita adaptador virtual)
@@ -84,7 +85,7 @@ async function getCert() {
 }
 
 // ---------- injeção de entrada (PowerShell persistente) ----------
-let helper = null;
+let helper = null, helperFalhas = 0;
 function startHelper() {
   if (NO_CONTROL) return;
   helper = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'helper.ps1')], {
@@ -92,7 +93,9 @@ function startHelper() {
   });
   helper.stdout.on('data', () => {});
   helper.stdin.on('error', () => {});
-  helper.on('exit', () => { helper = null; setTimeout(startHelper, 500); });
+  const inicio = Date.now();
+  // se o auxiliar cai logo ao abrir, espera cada vez mais (0,5 s ... 30 s) em vez de reabrir sem parar
+  helper.on('exit', () => { helper = null; helperFalhas = Date.now() - inicio > 10_000 ? 0 : helperFalhas + 1; setTimeout(startHelper, Math.min(30_000, 500 * 2 ** helperFalhas)); });
 }
 const sent = [];   // últimas linhas enviadas (usado nos testes)
 const send = line => { if (NO_CONTROL) { sent.push(line); if (sent.length > 200) sent.shift(); return; } if (helper && helper.stdin.writable) helper.stdin.write(line + '\n'); };
@@ -172,13 +175,20 @@ for (let i = 1; i <= 12; i++) KEYS['f' + i] = 0x6F + i;
 const num = (v, lim) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0; };
 
 let paused = false;   // o dono do PC pode pausar o controle de dentro do painel
-function handle(m) {
+// botões do mouse que cada celular está segurando: soltos se ele cair ou se o PC pausar
+function soltar(ws) {
+  for (const b of ws.held) send(`BU ${b}`);
+  ws.held.clear();
+}
+function handle(m, held) {
   if (paused) return;
   switch (m.t) {
     case 'm': { const x = num(m.x, 600), y = num(m.y, 600); if (x || y) send(`M ${x} ${y}`); break; }
     case 'b': {
       const b = ['l', 'r', 'm'].includes(m.b) ? m.b : null; if (!b) break;
-      if (m.a === 'd') send(`BD ${b}`); else if (m.a === 'u') send(`BU ${b}`);
+      if (m.a === 'd') { held.add(b); send(`BD ${b}`); return; }
+      held.delete(b);
+      if (m.a === 'u') send(`BU ${b}`);
       else if (m.a === 'dbl') { send(`BD ${b}`); send(`BU ${b}`); send(`BD ${b}`); send(`BU ${b}`); }
       else { send(`BD ${b}`); send(`BU ${b}`); }
       break;
@@ -221,7 +231,7 @@ function currentCode(force = false) {
 }
 const clientIp = req => req.socket.remoteAddress || '?';
 function tooMany(ip) { const f = fails.get(ip); return !!f && f.until > Date.now() && f.n >= 8; }
-function failed(ip) { const f = fails.get(ip) || { n: 0, until: 0 }; f.n++; f.until = Date.now() + 5 * 60_000; fails.set(ip, f); }
+function failed(ip) { const f = fails.get(ip) || { n: 0, until: 0 }; if (f.until && f.until < Date.now()) f.n = 0; f.n++; f.until = Date.now() + 5 * 60_000; fails.set(ip, f); }
 const cleanName = n => String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) || 'Celular';
 
 function claim(code, name) {
@@ -301,7 +311,7 @@ async function onControlRequest(req, res) {
     if (req.method === 'POST') {
       const b = await readBody(req);
       if (url.pathname === '/api/renew') { const c = currentCode(true); return json(res, 200, { code: c.code, exp: c.exp }); }
-      if (url.pathname === '/api/pause') { paused = !!b.on; broadcast({ t: 'paused', on: paused }); return json(res, 200, { paused }); }
+      if (url.pathname === '/api/pause') { paused = !!b.on; if (paused) for (const c of wss.clients) if (c.held) soltar(c); broadcast({ t: 'paused', on: paused }); return json(res, 200, { paused }); }
       if (url.pathname === '/api/revoke') {
         const i = config.devices.findIndex(d => d.id === b.id);
         if (i < 0) return json(res, 404, { error: 'não achei' });
@@ -336,10 +346,12 @@ wss.on('connection', ws => {
   console.log(`📱 ${ws.dev.name} conectado`);
   ws.dev.lastSeen = Date.now(); saveConfig();
   startCtx();
+  ws.held = new Set();
   ws.send(JSON.stringify({ t: 'hello', name: ws.dev.name, paused }));
   if (lastSent) ws.send(lastSent);
-  ws.on('message', data => { try { handle(JSON.parse(data)); } catch {} });
+  ws.on('message', data => { try { handle(JSON.parse(data), ws.held); } catch {} });
   ws.on('close', () => {
+    soltar(ws);
     console.log(`📱 ${ws.dev.name} desconectado`);
     ws.dev.lastSeen = Date.now(); saveConfig();
     setTimeout(() => { if (!wss.clients.size) stopCtx(); }, 300);
@@ -355,7 +367,7 @@ const portaOcupada = e => {
   setTimeout(() => process.exit(0), 500);
 };
 server.on('error', portaOcupada);
-server.listen(HTTPS_PORT, '0.0.0.0');
+server.listen(HTTPS_PORT, process.env.REMOTE_HOST || '0.0.0.0');
 http.createServer(onControlRequest).on('error', portaOcupada).listen(CONTROL_PORT, '127.0.0.1');
 // a rede pode mudar com o programa aberto: reconfere o IP e refaz o certificado só se necessário
 setInterval(async () => { const a = lanAddresses(await primaryIp()); if (a.map(x => x.address).join() !== addrs.map(x => x.address).join()) addrs = a; }, 30_000);

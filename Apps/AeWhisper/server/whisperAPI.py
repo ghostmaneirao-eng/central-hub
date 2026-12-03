@@ -42,7 +42,7 @@ from logging.handlers import RotatingFileHandler  # noqa: E402
 
 from flask import Flask, jsonify, request  # noqa: E402
 
-VERSAO = "2.0.0"
+VERSAO = "2.1.0"
 
 # ── log ──────────────────────────────────────────────────────────────────────
 log = logging.getLogger("aewhisper")
@@ -204,25 +204,25 @@ def corrigir_palavras(segmentos, glossario_termos):
     chaves = {norm(t): t for t in unicos}
     lim = CFG["phonetic_threshold"]
     mudou_regras = False
-    for seg in segmentos:
-        for w in seg.get("words", []):
-            pre, nucleo, pos = bordas(w.get("word", ""))
-            k = norm(nucleo)
-            if not k:
-                continue
-            if CFG["learning_enabled"] and k in ativas:
-                r = ativas[k]
-                w["word"] = pre + r["para"] + pos
-                r["aplicada"] = r.get("aplicada", 0) + 1
-                mudou_regras = True
-                continue
-            if chaves and k not in chaves and len(k) >= 4:
-                melhor = difflib.get_close_matches(k, list(chaves), n=1, cutoff=lim)
-                if melhor:
-                    w["word"] = pre + chaves[melhor[0]] + pos
-        seg["text"] = " ".join(w.get("word", "") for w in seg.get("words", [])).strip() or seg.get("text", "")
-    if mudou_regras:
-        with _regras_lock:
+    with _regras_lock:  # o /learn mexe nas mesmas regras em outra thread
+        for seg in segmentos:
+            for w in seg.get("words", []):
+                pre, nucleo, pos = bordas(w.get("word", ""))
+                k = norm(nucleo)
+                if not k:
+                    continue
+                if CFG["learning_enabled"] and k in ativas:
+                    r = ativas[k]
+                    w["word"] = pre + r["para"] + pos
+                    r["aplicada"] = r.get("aplicada", 0) + 1
+                    mudou_regras = True
+                    continue
+                if chaves and k not in chaves and len(k) >= 4:
+                    melhor = difflib.get_close_matches(k, list(chaves), n=1, cutoff=lim)
+                    if melhor:
+                        w["word"] = pre + chaves[melhor[0]] + pos
+            seg["text"] = " ".join(w.get("word", "") for w in seg.get("words", [])).strip() or seg.get("text", "")
+        if mudou_regras:
             gravar_json(ARQ_REGRAS, REGRAS)
 
 
@@ -230,9 +230,41 @@ def corrigir_palavras(segmentos, glossario_termos):
 def para_wav(origem: str) -> str:
     fd, destino = tempfile.mkstemp(suffix=".wav", prefix="aew_")
     os.close(fd)
-    subprocess.run(["ffmpeg", "-nostdin", "-y", "-i", origem, "-ac", "1", "-ar", "16000", destino],
-                   check=True, capture_output=True)
+    erro = None
+    try:
+        r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", origem, "-ac", "1", "-ar", "16000", destino],
+                           capture_output=True, timeout=1800)
+        if r.returncode:
+            linhas = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            erro = "ffmpeg: " + (" | ".join(linhas[-3:]) or f"codigo {r.returncode}")
+    except subprocess.TimeoutExpired:
+        erro = "ffmpeg passou de 30 minutos convertendo o audio."
+    except OSError as e:
+        erro = f"ffmpeg nao pode ser executado: {e}"
+    if erro:
+        try:
+            os.remove(destino)
+        except OSError:
+            pass
+        raise RuntimeError(erro)
     return destino
+
+
+def transcrever_gpu(audio, lingua):
+    """Falta de VRAM: tenta de novo com a metade do lote ate chegar em 1."""
+    lote = max(1, int(CFG["batch_size"]))
+    while True:
+        try:
+            return _modelo.transcribe(audio, batch_size=lote, language=lingua)
+        except RuntimeError as e:
+            if "out of memory" not in str(e).lower():
+                raise
+            if lote <= 1:
+                raise RuntimeError("Faltou memoria na placa de video. Feche programas que usam a GPU ou use um modelo menor.") from e
+            lote //= 2
+            log.warning("Sem VRAM: tentando de novo com lote %d", lote)
+            if _torch is not None and _torch.cuda.is_available():
+                _torch.cuda.empty_cache()
 
 
 def preencher_tempos(seg):
@@ -278,15 +310,19 @@ def frases(segmentos):
                 atual = []
         if atual:
             out.append(atual)
-    return [{"start": g[0]["start"], "end": g[-1]["end"],
-             "text": " ".join(x["word"] for x in g), "words": [dict(x) for x in g]} for g in out if g]
+        if not seg.get("words") and str(seg.get("text") or "").strip():
+            out.append(seg)  # editado na revisao sem tempos por palavra: a frase nao pode sumir
+    return [{"start": g.get("start", 0), "end": g.get("end", 0), "text": str(g["text"]).strip(), "words": []} if isinstance(g, dict)
+            else {"start": g[0]["start"], "end": g[-1]["end"],
+                  "text": " ".join(x["word"] for x in g), "words": [dict(x) for x in g]} for g in out if g]
 
 
 # ── pipeline ─────────────────────────────────────────────────────────────────
 _cache: OrderedDict = OrderedDict()
+_cache_lock = threading.Lock()
 
 
-def transcrever(caminho: str, nivel: str, lingua: str | None, glossario) -> dict:
+def transcrever(caminho: str, nivel: str, lingua: str | None, glossario, etapa=lambda nome: None) -> dict:
     sha = hashlib.sha1()
     with open(caminho, "rb") as f:  # em blocos: o audio pode ter GBs
         for bloco in iter(lambda: f.read(1 << 20), b""):
@@ -294,21 +330,27 @@ def transcrever(caminho: str, nivel: str, lingua: str | None, glossario) -> dict
     h = sha.hexdigest()
     gterms = termos_glossario(glossario)
     chave = (h, nivel, lingua, tuple(gterms), len(regras_ativas()))
-    if chave in _cache:
+    with _cache_lock:
+        guardado = _cache.get(chave)
+    if guardado:
         log.info("Cache: %s", h[:10])
-        return json.loads(_cache[chave])
+        return json.loads(guardado)
+    etapa("convertendo")
     wav = para_wav(caminho)
     try:
         audio = _whisperx.load_audio(wav)
         with _gpu_lock:
+            etapa("transcrevendo")
             com_prompt(montar_prompt(gterms))
-            r = _modelo.transcribe(audio, batch_size=CFG["batch_size"], language=lingua or CFG.get("language") or None)
+            r = transcrever_gpu(audio, lingua or CFG.get("language") or None)
             lang = r.get("language") or lingua or "pt"
+            etapa("alinhando")
             modelo_a, meta = alinhador(lang)
             al = _whisperx.align(r["segments"], modelo_a, meta, audio, ESTADO["device"], return_char_alignments=False)
         segs = [{"start": round(s["start"], 3), "end": round(s["end"], 3), "text": s.get("text", "").strip(),
                  "words": [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in w.items()} for w in s.get("words", [])]}
                 for s in al["segments"]]
+        etapa("finalizando")
         for s in segs:
             preencher_tempos(s)
         corrigir_palavras(segs, gterms)
@@ -325,9 +367,10 @@ def transcrever(caminho: str, nivel: str, lingua: str | None, glossario) -> dict
         res["sentence_segments"] = frases(segs)
         if nivel == "sentence":
             res["segments"] = res["sentence_segments"]
-    _cache[chave] = json.dumps(res, ensure_ascii=False)
-    while len(_cache) > CFG["cache_max"]:
-        _cache.popitem(last=False)
+    with _cache_lock:
+        _cache[chave] = json.dumps(res, ensure_ascii=False)
+        while len(_cache) > CFG["cache_max"]:
+            _cache.popitem(last=False)
     ESTADO["feitas"] += 1
     return res
 
@@ -369,8 +412,9 @@ def novo_job(tipo: str, dados: dict) -> str:
         JOBS[jid] = {"id": jid, "tipo": tipo, "status": "queued", "criado": time.time(), "result": None,
                      "error": None, "review_status": None, "delivered": False, **dados}
         _fila.append(jid)
-        while len(JOBS) > 200:
-            JOBS.popitem(last=False)
+        if len(JOBS) > 200:  # so esquece o que ja terminou
+            for antigo in [k for k, j in JOBS.items() if j["status"] in ("done", "error", "cancelled")][: len(JOBS) - 200]:
+                del JOBS[antigo]
         _cv.notify()
     return jid
 
@@ -384,6 +428,8 @@ def trabalhador():
                 _cv.wait(1.0)
             jid = _fila.pop(0)
             job = JOBS.get(jid)
+            if job and job["status"] == "queued" and not ESTADO["erro_modelo"]:
+                job["status"] = "running"  # dentro da trava: um cancelamento nao se perde
         if not job or job["status"] == "cancelled" or ESTADO["erro_modelo"]:
             if job and job["status"] != "cancelled":
                 job["status"], job["error"] = "error", "Modelo nao carregou: " + str(ESTADO["erro_modelo"])
@@ -393,11 +439,10 @@ def trabalhador():
                 except OSError:
                     pass
             continue
-        job["status"] = "running"
         t0 = time.time()
         try:
             if job["tipo"] == "transcribe":
-                res = transcrever(job["audio"], job["nivel"], job["lingua"], job["glossario"])
+                res = transcrever(job["audio"], job["nivel"], job["lingua"], job["glossario"], lambda nome: job.__setitem__("etapa", nome))
             else:
                 res = realinhar(job["audio"], job["segmentos"], job["lingua"])
             job["result"] = res
@@ -417,7 +462,7 @@ def trabalhador():
 
 
 def job_publico(j: dict) -> dict:
-    return {k: j[k] for k in ("id", "status", "result", "error", "review_status", "delivered", "comp_name", "tipo", "criado") if k in j} | {"job_id": j["id"]}
+    return {k: j[k] for k in ("id", "status", "result", "error", "review_status", "delivered", "comp_name", "tipo", "criado", "etapa") if k in j} | {"job_id": j["id"]}
 
 
 # ── HTTP ─────────────────────────────────────────────────────────────────────
@@ -425,8 +470,21 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3
 
 
+HOSTS_LOCAIS = ("127.0.0.1", "localhost", "[::1]")
+
+
+def origem_local(origem: str) -> bool:
+    return bool(re.match(r"^(http://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|file://)$", origem))
+
+
 @app.before_request
 def exigir_cliente():
+    # Host de fora = pagina usando DNS rebinding; Origin/Sec-Fetch de fora = pagina de outro site.
+    host = re.sub(r":\d+$", "", request.host or "")
+    origem = request.headers.get("Origin")
+    if host not in HOSTS_LOCAIS or (origem and not origem_local(origem)) or (
+            request.path != "/" and request.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")):
+        return jsonify({"error": "Acesso permitido so a partir deste computador."}), 403
     if request.method in ("POST", "PUT", "DELETE") and not request.headers.get("X-AEW-Client"):
         return jsonify({"error": "Cliente nao autorizado (falta X-AEW-Client)."}), 403
     return None
@@ -488,7 +546,9 @@ def criar_job():
 
 @app.get("/jobs")
 def listar_jobs():
-    return jsonify({"jobs": [job_publico(j) | {"result": None} for j in reversed(JOBS.values())]})
+    with _cv:
+        itens = list(JOBS.values())
+    return jsonify({"jobs": [job_publico(j) | {"result": None} for j in reversed(itens)]})
 
 
 @app.get("/jobs/<jid>")
@@ -502,9 +562,10 @@ def ver_job(jid):
 
 @app.delete("/jobs/<jid>")
 def cancelar_job(jid):
-    j = JOBS.get(jid)
-    if j and j["status"] in ("queued", "review"):
-        j["status"] = "cancelled"
+    with _cv:
+        j = JOBS.get(jid)
+        if j and j["status"] in ("queued", "review"):
+            j["status"] = "cancelled"
     return jsonify({"ok": True})
 
 
@@ -519,14 +580,15 @@ def entregue(jid):
 @app.post("/jobs/<jid>/review")
 def aprovar(jid):
     """Revisao (antes feita pela Central): aceita segmentos editados e libera o job."""
-    j = JOBS.get(jid)
-    if not j or j["status"] != "review":
-        return jsonify({"error": "Job nao esta em revisao."}), 400
     corpo = request.get_json(silent=True) or {}
-    if corpo.get("segments"):
-        j["result"]["segments"] = corpo["segments"]
-        j["result"]["sentence_segments"] = frases(corpo["segments"])
-    j["status"], j["review_status"] = "done", "approved"
+    with _cv:
+        j = JOBS.get(jid)
+        if not j or j["status"] != "review":
+            return jsonify({"error": "Job nao esta em revisao."}), 400
+        if corpo.get("segments"):
+            j["result"]["segments"] = corpo["segments"]
+            j["result"]["sentence_segments"] = frases(corpo["segments"])
+        j["status"], j["review_status"] = "done", "approved"
     return jsonify({"ok": True})
 
 
@@ -663,34 +725,41 @@ def learn_delete():
 # {request}; executa; POST /bridge/response/<id> {result}.
 _ponte: list[dict] = []
 _respostas: "OrderedDict[str, object]" = OrderedDict()
+_ponte_lock = threading.Lock()
 
 
 @app.get("/bridge/pending")
 def ponte_pendente():
-    return jsonify({"request": _ponte.pop(0)} if _ponte else {})
+    with _ponte_lock:
+        return jsonify({"request": _ponte.pop(0)} if _ponte else {})
 
 
 @app.post("/bridge/request")
 def ponte_pedido():
     pid = uuid.uuid4().hex[:10]
-    _ponte.append({"id": pid, **(request.get_json(silent=True) or {})})
+    pedido = {"id": pid, **(request.get_json(silent=True) or {})}
+    with _ponte_lock:
+        _ponte.append(pedido)
+        del _ponte[:-100]
     return jsonify({"id": pid})
 
 
 @app.post("/bridge/response/<pid>")
 def ponte_resposta(pid):
     corpo = request.get_json(silent=True) or {}
-    _respostas[pid] = corpo.get("result", corpo) if isinstance(corpo, dict) else corpo
-    while len(_respostas) > 100:
-        _respostas.popitem(last=False)
+    with _ponte_lock:
+        _respostas[pid] = corpo.get("result", corpo) if isinstance(corpo, dict) else corpo
+        while len(_respostas) > 100:
+            _respostas.popitem(last=False)
     return jsonify({"ok": True})
 
 
 @app.get("/bridge/request/<pid>")
 def ponte_estado(pid):
     """O que a Central consulta enquanto espera o After responder."""
-    if pid in _respostas:
-        return jsonify({"status": "done", "result": _respostas.pop(pid)})
+    with _ponte_lock:
+        if pid in _respostas:
+            return jsonify({"status": "done", "result": _respostas.pop(pid)})
     return jsonify({"status": "pending"})
 
 

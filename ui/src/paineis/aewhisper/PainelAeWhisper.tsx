@@ -38,6 +38,7 @@ interface Job {
   transcription_level?: string;
   duration_seconds?: number;
   error?: string;
+  etapa?: string;
 }
 interface Regra {
   de: string;
@@ -69,6 +70,24 @@ export function normalizarSaude(h: Record<string, unknown>): Saude {
     requests_failed: num(h.requests_failed),
     uptime_seconds: num(h.uptime_seconds, h.uptime_s),
   };
+}
+
+const ETAPAS = ["convertendo", "transcrevendo", "alinhando", "finalizando"];
+
+/** Barra de etapas do job que esta rodando (servidor 2.1 ou mais novo). */
+function Etapas({ atual }: { atual: string }) {
+  const k = ETAPAS.indexOf(atual);
+  if (k < 0) return null;
+  return (
+    <div className="aew-etapas" role="img" aria-label={`Etapa ${k + 1} de ${ETAPAS.length}: ${atual}`}>
+      {ETAPAS.map((nome, i) => (
+        <span key={nome} className={i < k ? "feita" : i === k ? "agora" : ""}>
+          <i />
+          <small>{nome}</small>
+        </span>
+      ))}
+    </div>
+  );
 }
 
 const ESTADO_DO_JOB: Record<string, string> = { queued: "na fila", running: "transcrevendo", review: "aguardando sua revisão", done: "concluído", error: "erro", cancelled: "cancelado" };
@@ -339,6 +358,7 @@ export function PainelAeWhisper({ hue, onStart }: { hue: number; onStart: () => 
                         {j.duration_seconds ? ` · ${j.duration_seconds.toFixed(0)} s` : ""}
                         {j.error ? ` · ${j.error}` : ""}
                       </small>
+                      {j.status === "running" && j.etapa && <Etapas atual={j.etapa} />}
                     </div>
                     {(j.status === "queued" || j.status === "review") && (
                       <span className="vr-hover">

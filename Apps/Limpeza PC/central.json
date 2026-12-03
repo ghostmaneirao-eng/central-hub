@@ -3,18 +3,13 @@
   "name": "Limpeza PC",
   "pasta": "Limpeza PC",
   "kind": "Manutenção do Windows",
-  "description": "Limpeza profunda do Windows 10: temporários, caches de navegadores, logs e atualizações antigas, com a análise de armazenamento que mostra o que ocupa o disco.",
+  "description": "Limpeza do Windows: temporários, caches de navegadores, logs e atualizações antigas, com a análise de armazenamento que mostra o que ocupa o disco.",
   "category": "ferramenta",
   "glyph": "🧹",
   "hue": 190,
   "actions": [
     {
       "label": "Abrir",
-      "command": "",
-      "panel": "limpeza"
-    },
-    {
-      "label": "Limpeza profunda",
       "command": "",
       "panel": "limpeza"
     }
@@ -48,7 +43,7 @@
   ],
   "native": "limpeza",
   "pacote": {
-    "versao": "1.6.1",
+    "versao": "1.7.0",
     "requer": [],
     "instalar": [],
     "ignorar": [

@@ -13,7 +13,9 @@ export const ehLocal = (req) => LOOPBACK.has(req.socket?.remoteAddress) && !PROX
 
 /** IP de quem chamou (pelo tunel, o do cabecalho do proxy). */
 export function ipReal(req) {
-  const h = req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  // so o tunel (que chega por 127.0.0.1) pode dizer o IP de quem chamou; conexao direta nao se disfarca
+  const doTunel = LOOPBACK.has(req.socket?.remoteAddress);
+  const h = doTunel && (req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim());
   return (h || req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
 }
 
@@ -207,8 +209,13 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
   }
 
   return async function handler(req, res) {
-    const url = new URL(req.url, 'http://x');
-    const p = decodeURIComponent(url.pathname);
+    let url, p;
+    try {
+      url = new URL(req.url, 'http://x');
+      p = decodeURIComponent(url.pathname);
+    } catch {
+      return json(res, 400, { error: 'endereço inválido' });
+    }
     const local = ehLocal(req);
     try {
       if (req.method === 'GET' || req.method === 'HEAD') {

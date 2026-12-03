@@ -49,11 +49,16 @@ export function usoCpu(antes, depois) {
   return { media, nucleos, maior: Math.max(0, ...nucleos) };
 }
 
-export function createSensores({ execImpl = execFile, fetchImpl = fetch } = {}) {
+export function createSensores({ execImpl = execFile, fetchImpl = fetch, intervalo = INTERVALO_MS, ocioso = 30000 } = {}) {
   const pontos = [];
   let anterior = amostraCpu();
   let temNvidia = true;
   let timer = null;
+  let ultimoUso = 0;
+  const parar = () => {
+    clearInterval(timer);
+    timer = null;
+  };
 
   function nvidia() {
     if (!temNvidia) return Promise.resolve(null);
@@ -91,13 +96,16 @@ export function createSensores({ execImpl = execFile, fetchImpl = fetch } = {}) 
 
   return {
     medir,
-    iniciar() {
-      if (!timer) timer = setInterval(() => medir().catch(() => {}), INTERVALO_MS);
+    /** Chamado a cada leitura da pagina: liga a medicao e a desliga depois de `ocioso` ms sem ninguem. */
+    usar() {
+      ultimoUso = Date.now();
+      if (timer) return;
+      anterior = amostraCpu();
+      timer = setInterval(() => (Date.now() - ultimoUso > ocioso ? parar() : medir().catch(() => {})), intervalo);
+      timer.unref?.();
     },
-    parar() {
-      clearInterval(timer);
-      timer = null;
-    },
+    medindo: () => Boolean(timer),
+    parar,
     pontos: () => pontos.slice(),
     /** Resumo do que foi visto: medias e picos (vai para a analise). */
     resumo() {

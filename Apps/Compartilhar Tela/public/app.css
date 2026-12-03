@@ -51,7 +51,8 @@ p { margin: 0; }
 .selo.ok i { background: var(--ok); }
 .selo.ok { color: var(--fg); }
 .selo.vivo { color: #fff; background: color-mix(in srgb, var(--danger) 85%, black); }
-.selo.vivo i { background: #fff; animation: pulso 1.6s ease-in-out infinite; }
+.selo.vivo i { background: #fff; animation: pulso 1.6s ease-in-out infinite, anel-vivo 1.6s ease-out infinite; }
+@keyframes anel-vivo { from { box-shadow: 0 0 0 0 #fff9; } to { box-shadow: 0 0 0 7px #fff0; } }
 .selo.erro i { background: var(--danger); }
 .selo.aviso i { background: var(--warn); }
 .grow { flex: 1; }
@@ -131,6 +132,8 @@ main { padding: var(--s5); max-width: 1320px; margin: 0 auto; }
 
 /* espectadores */
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.lista { position: relative; }
+.lista li.ja { animation: none; }
 .lista li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: center; padding: var(--s3); border-radius: var(--r-sm); background: var(--bg); animation: entra 260ms var(--ease-out) both; }
 .lista .nome { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lista .det { color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }

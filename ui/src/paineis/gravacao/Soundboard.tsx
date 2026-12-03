@@ -7,9 +7,15 @@ import { bot, postar } from "./bot";
 import { EditarSom, type Edicao, type Som } from "./EditarSom";
 import { AltoFalante, Barras, Dado, Estrela, Gravar, Lapis, Lupa, Mais, Parar, Relogio, Seta, Tocar, Trofeu } from "./IconesSom";
 
+interface Progresso {
+  desde: number;
+  duracaoMs: number;
+  decorridoMs: number;
+}
 interface Estado {
   sons: Som[];
   tocando?: string | null;
+  progresso?: Progresso | null;
   destino: { discord: boolean; obs: boolean };
   discordPronto?: boolean;
   obsPronto?: boolean;
@@ -28,15 +34,23 @@ function lerRecolhidas(): Record<string, boolean> {
 
 interface Acoes {
   tocandoId?: string | null;
+  progresso?: Progresso | null;
   aoTocar: (s: Som) => void;
   aoFavoritar: (s: Som) => void;
   aoEditar: (s: Som) => void;
 }
 
-function BotaoSom({ som, tocando, aoTocar, aoFavoritar, aoEditar }: { som: Som; tocando: boolean; aoTocar: () => void; aoFavoritar: () => void; aoEditar: () => void }) {
+/** Preenchimento do botao enquanto o som toca. O ponto de partida e fixado uma vez por toque. */
+function Preenchimento({ progresso }: { progresso: Progresso }) {
+  const [inicio] = useState(progresso.decorridoMs);
+  return <span className="sb2-fill" aria-hidden="true" style={{ animationDuration: `${progresso.duracaoMs}ms`, animationDelay: `${-inicio}ms` }} />;
+}
+
+function BotaoSom({ som, tocando, progresso, aoTocar, aoFavoritar, aoEditar }: { som: Som; tocando: boolean; progresso?: Progresso | null; aoTocar: () => void; aoFavoritar: () => void; aoEditar: () => void }) {
   return (
     <div className={`sb2-tile${tocando ? " on" : ""}`}>
       <button type="button" className="sb2-tile-main" aria-pressed={tocando} aria-label={`${tocando ? "Parar" : "Tocar"} ${som.nome}`} onClick={aoTocar}>
+        {tocando && progresso && <Preenchimento key={progresso.desde} progresso={progresso} />}
         <span className="sb2-emoji" aria-hidden="true">
           {som.emoji || "🔊"}
         </span>
@@ -62,7 +76,7 @@ function BotaoSom({ som, tocando, aoTocar, aoFavoritar, aoEditar }: { som: Som; 
   );
 }
 
-function Secao({ id, titulo, icone, sons, recolhida, alternar, tocandoId, aoTocar, aoFavoritar, aoEditar }: { id: string; titulo: string; icone: ReactNode; sons: Som[]; recolhida: boolean; alternar: () => void } & Acoes) {
+function Secao({ id, titulo, icone, sons, recolhida, alternar, tocandoId, progresso, aoTocar, aoFavoritar, aoEditar }: { id: string; titulo: string; icone: ReactNode; sons: Som[]; recolhida: boolean; alternar: () => void } & Acoes) {
   if (!sons.length) return null;
   return (
     <section className="sb2-secao" aria-labelledby={`sb2-s-${id}`}>
@@ -75,7 +89,7 @@ function Secao({ id, titulo, icone, sons, recolhida, alternar, tocandoId, aoToca
       {!recolhida && (
         <div className="sb2-grade">
           {sons.map((s) => (
-            <BotaoSom key={s.id} som={s} tocando={tocandoId === s.id} aoTocar={() => aoTocar(s)} aoFavoritar={() => aoFavoritar(s)} aoEditar={() => aoEditar(s)} />
+            <BotaoSom key={s.id} som={s} tocando={tocandoId === s.id} progresso={progresso} aoTocar={() => aoTocar(s)} aoFavoritar={() => aoFavoritar(s)} aoEditar={() => aoEditar(s)} />
           ))}
         </div>
       )}
@@ -207,7 +221,7 @@ export function Soundboard() {
   const tocandoId = estado.tocando;
   const nomeTocando = sons.find((s) => s.id === tocandoId)?.nome;
   const semDestino = !estado.destino.discord && !estado.destino.obs;
-  const acoes: Acoes = { tocandoId, aoTocar: tocar, aoFavoritar: favoritar, aoEditar: editar };
+  const acoes: Acoes = { tocandoId, progresso: estado.progresso, aoTocar: tocar, aoFavoritar: favoritar, aoEditar: editar };
 
   return (
     <div className="box sb2">

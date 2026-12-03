@@ -36,6 +36,13 @@ button{font:inherit;color:inherit}
 #top{display:flex;align-items:center;gap:10px;padding:10px 14px 8px}
 #dot{width:9px;height:9px;border-radius:50%;background:var(--bad);flex:none;transition:background var(--duration-fast) var(--ease-smooth-out)}
 #dot.on{background:var(--ok)}
+#surface{position:relative;overflow:hidden}
+.onda{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2px solid var(--acc);pointer-events:none;animation:onda 520ms ease-out forwards}
+@keyframes onda{from{transform:scale(.3);opacity:.9}to{transform:scale(2.4);opacity:0}}
+#app.semrede #dot{background:#f0a93b;animation:procurando 1s ease-in-out infinite alternate}
+#app.semrede #surface{border-color:#f0a93b;border-style:dashed}
+#app.semrede #surface,#app.semrede #dock{opacity:.55;transition:opacity .25s}
+@keyframes procurando{from{transform:scale(.7);opacity:.4}to{transform:scale(1.25);opacity:1}}
 #modePill{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:7px 14px 7px 10px;min-height:40px;transition:transform var(--duration-quick) var(--ease-smooth-out),border-color var(--duration-fast)}
 #modePill:active{transform:scale(.96)}
 #modePill .ico{width:22px;height:22px;font-size:17px;line-height:22px;text-align:center}

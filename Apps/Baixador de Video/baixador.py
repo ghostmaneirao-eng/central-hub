@@ -193,17 +193,36 @@ def load_config():
         for chave in cfg:
             if chave in salvo:
                 cfg[chave] = salvo[chave]
-    except (OSError, ValueError):
+    except ValueError:
+        guardar_corrompido(CONFIG_PATH)  # o próximo save_config apagaria o que dava para salvar
+    except OSError:
         pass
     return cfg
 
 
-def save_config(cfg):
+def guardar_corrompido(caminho):
     try:
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, ensure_ascii=False, indent=2)
+        shutil.copyfile(caminho, caminho + ".bak")
     except OSError:
         pass
+
+
+def gravar_json(caminho, dados, **kw):
+    """Grava num temporário próprio (por processo e thread) e troca de uma vez."""
+    tmp = f"{caminho}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False, **kw)
+        os.replace(tmp, caminho)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def save_config(cfg):
+    gravar_json(CONFIG_PATH, cfg, indent=2)
 
 
 def log_error(exc=None):
@@ -1414,9 +1433,51 @@ def baixar_imagem(url, work, emit):
     return [caminho]
 
 
+def _processo_vivo(pid):
+    if not IS_WIN:
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    k = ctypes.WinDLL("kernel32", use_last_error=True)  # no Windows, os.kill(pid, 0) encerraria o processo
+    k.OpenProcess.restype = ctypes.c_void_p
+    h = k.OpenProcess(0x1000, False, pid)
+    if not h:
+        return ctypes.get_last_error() == 5  # acesso negado: existe
+    codigo = ctypes.c_ulong()
+    ok = k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(codigo))
+    k.CloseHandle(ctypes.c_void_p(h))
+    return bool(ok) and codigo.value == 259  # STILL_ACTIVE
+
+
+def limpar_trabalhos(pasta):
+    """Apaga pastas .trabalho_ deixadas por um download cancelado (processo morto)."""
+    try:
+        nomes = os.listdir(pasta)
+    except OSError:
+        return
+    for nome in nomes:
+        caminho = os.path.join(pasta, nome)
+        if not nome.startswith(".trabalho_") or not os.path.isdir(caminho):
+            continue
+        m = re.match(r"\.trabalho_(\d+)_", nome)
+        try:
+            orfa = not _processo_vivo(int(m.group(1))) if m else time.time() - os.path.getmtime(caminho) > 86400
+        except OSError:
+            continue
+        if orfa:
+            shutil.rmtree(caminho, ignore_errors=True)
+
+
+def nova_pasta_de_trabalho(pasta):
+    limpar_trabalhos(pasta)
+    return tempfile.mkdtemp(prefix=f".trabalho_{os.getpid()}_", dir=pasta)
+
+
 def do_download(url, kind, out_dir, cookies, ffmpeg, emit, ctl=None):
     ensure_dirs(out_dir)
-    work = tempfile.mkdtemp(prefix=".trabalho_", dir=out_dir)
+    work = nova_pasta_de_trabalho(out_dir)
     try:
         if kind == "gif":
             # o GIF fica animado e vai para a mesma pasta dos vídeos
@@ -1528,7 +1589,7 @@ def do_collection_download(url, kind, out_dir, cookies, ffmpeg, emit, ctl, audio
             else:
                 emit(evt, text)
 
-        work = tempfile.mkdtemp(prefix=".trabalho_", dir=pasta)
+        work = nova_pasta_de_trabalho(pasta)
         try:
             arquivos = _arquivos_prontos(
                 _baixar_item_colecao(item_url, plat, item_kind, work, cookies, ffmpeg, sub_emit, ctl))
@@ -1664,19 +1725,16 @@ def load_history():
         with open(HISTORY_PATH, encoding="utf-8") as f:
             dados = json.load(f)
         return dados if isinstance(dados, dict) else {}
-    except (OSError, ValueError):
+    except ValueError:
+        guardar_corrompido(HISTORY_PATH)
+        return {}
+    except OSError:
         return {}
 
 
 def save_history(hist):
-    try:
-        itens = sorted(hist.items(), key=lambda kv: kv[1].get("when", 0))[-2000:]
-        tmp = HISTORY_PATH + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(dict(itens), f, ensure_ascii=False)
-        os.replace(tmp, HISTORY_PATH)
-    except OSError:
-        pass
+    itens = sorted(hist.items(), key=lambda kv: kv[1].get("when", 0))[-2000:]
+    gravar_json(HISTORY_PATH, dict(itens))
 
 
 class DownloadCancelled(Exception):

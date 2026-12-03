@@ -1,4 +1,4 @@
-// Analisador PC — servidor (1.1.0). node server.js [--open]   (porta 47850 ou PORT)
+// Analisador PC — servidor (1.2.0). node server.js [--open]   (porta 47850 ou PORT)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -19,7 +19,6 @@ function abrir() {
 
 const catalogoBase = JSON.parse(fs.readFileSync(path.join(root, 'lib', 'catalogo-base.json'), 'utf8'));
 const sensores = createSensores();
-sensores.iniciar();
 const app = createApp({
   root,
   port,

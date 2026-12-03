@@ -185,6 +185,7 @@ export function createSignaling({
   // ---------- espectadores ----------
   function podeEntrar(ip) {
     const t = now();
+    if (entradas.size > 1000) for (const [k, v] of entradas) if (t - v[v.length - 1] >= 60_000) entradas.delete(k);
     const lista = (entradas.get(ip) || []).filter((x) => t - x < 60_000);
     lista.push(t);
     entradas.set(ip, lista);

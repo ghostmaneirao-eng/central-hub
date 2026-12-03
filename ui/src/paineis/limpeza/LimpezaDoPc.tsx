@@ -236,7 +236,8 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
   }
 
   if (erro && !catalogo) return <p className="err">{erro}</p>;
-  const numero = emMbOuGb(fase === "done" ? liberado : total);
+  const limpando = fase === "cleaning" || fase === "done";
+  const numero = emMbOuGb(limpando ? liberado : total);
   const pctUsado = disco.before && disco.before.total ? Math.round(((disco.before.total - (disco.after ?? disco.before).free) / disco.before.total) * 100) : null;
 
   return (
@@ -247,12 +248,12 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
           {fase !== "scanning" && (
             <>
               <b>
-                <Contador key={`${fase}-${numero.v}`} to={numero.v} duration={0.9} />
+                <Contador key={`${limpando ? "livre" : "total"}-${numero.u}`} to={numero.v} duration={0.9} />
               </b>
               <em>{numero.u}</em>
             </>
           )}
-          <span className="muted">{fase === "scanning" ? "Analisando o computador…" : fase === "done" ? "liberados" : "podem ser liberados"}</span>
+          <span className="muted">{fase === "scanning" ? "Analisando o computador…" : limpando ? "liberados" : "podem ser liberados"}</span>
         </div>
         {disco.before && (
           <div className="disk">
@@ -302,14 +303,14 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
                   title={travado ? "Precisa de administrador" : i.note}
                   onClick={() => alternar(i)}
                   initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...mola.entrance, delay: atrasoEmCascata(k) }}
+                  animate={l ? { opacity: 0.62, y: 0, scale: 0.94 } : { opacity: 1, y: 0, scale: 1 }}
+                  transition={{ ...mola.entrance, delay: l ? 0 : atrasoEmCascata(k) }}
                   whileTap={travado ? undefined : { scale: 0.97, transition: mola.snappy }}
                 >
                   <Marca on={on || !!l}>{travado ? Icone.shield : null}</Marca>
-                  <span className="cico">
+                  <motion.span className="cico" animate={l && l.freed > 0 ? { scale: [1, 1.15, 0.6], rotate: [0, -8, 0] } : { scale: 1, rotate: 0 }} transition={{ duration: 0.45, ease: EASE_PAGINA }}>
                     <Desenho name={ICONE_DO_ITEM[i.id] ?? ICONE_DO_GRUPO[i.group] ?? "box"} size={28} />
-                  </span>
+                  </motion.span>
                   <strong>{i.label}</strong>
                   <span className="csize">{l ? `−${formatarBytes(l.freed)}` : v ? (v.size > 0 ? formatarBytes(v.size) : v.found ? "já limpo" : "não encontrado") : <span className="sk line" />}</span>
                   {trabalhando === i.id && <span className="spinbar" />}

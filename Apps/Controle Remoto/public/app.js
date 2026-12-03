@@ -52,18 +52,20 @@ function dropKey(why) { key = null; store.set('key', ''); setLock(why); }
 
 let ws = null, failStreak = 0, paused = false;
 const dot = $('#dot');
-function setPaused(on) { paused = on; $('#app').classList.toggle('paused', on); if (on) toast('Controle pausado no PC', 2600); }
+function setPaused(on) { if (on) largarArraste(); paused = on; $('#app').classList.toggle('paused', on); if (on) toast('Controle pausado no PC', 2600); }
 function connect() {
   if (!key) { setLock(legacyQr ? 'old' : 'none'); $('#modeApp').textContent = 'não pareado'; return; }
   let opened = false;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?k=${encodeURIComponent(key)}`);
-  ws.onopen = () => { opened = true; failStreak = 0; dot.classList.add('on'); setLock(null); $('#modeApp').textContent = 'conectado'; };
+  ws.onopen = () => { opened = true; failStreak = 0; dot.classList.add('on'); $('#app').classList.remove('semrede'); setLock(null); $('#modeApp').textContent = 'conectado'; };
   ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'ctx') onCtx(m); else if (m.t === 'paused') setPaused(!!m.on); else if (m.t === 'hello') setPaused(!!m.paused); } catch {} };
   ws.onclose = async ev => {
     dot.classList.remove('on');
+    largarArraste();
     if (ev.code === 4001) return dropKey('revoked');
     if (!opened && ++failStreak >= 2 && !(await keyStillValid())) return dropKey('revoked');
     $('#modeApp').textContent = 'reconectando…';
+    $('#app').classList.add('semrede');
     setTimeout(connect, Math.min(1500 * (1 + failStreak), 6000));
   };
   ws.onerror = () => ws.close();
@@ -227,6 +229,10 @@ function setDrag(on) {
   dragHeld = on; surface.classList.toggle('drag', on);
   send({ t: 'b', b: 'l', a: on ? 'd' : 'u' });
 }
+// o PC solta o botão quando a conexão cai ou quando pausa: o celular acompanha
+function largarArraste() {
+  dragToggle = dragHeld = false; dragBtn.classList.remove('hold'); surface.classList.remove('drag');
+}
 dragBtn.addEventListener('click', () => {
   dragToggle = !dragToggle; dragBtn.classList.toggle('hold', dragToggle); buzz();
   setDrag(dragToggle);
@@ -243,9 +249,19 @@ const centroid = t => {
   let x = 0, y = 0; for (const p of t) { x += p.clientX; y += p.clientY; } return [x / t.length, y / t.length];
 };
 
+function onda(dedo) {
+  if (reduced) return;
+  const r = surface.getBoundingClientRect(), o = document.createElement('i');
+  o.className = 'onda';
+  o.style.left = `${dedo.clientX - r.left}px`; o.style.top = `${dedo.clientY - r.top}px`;
+  o.addEventListener('animationend', () => o.remove());
+  surface.appendChild(o);
+}
+
 surface.addEventListener('touchstart', e => {
   e.preventDefault();
   hint.classList.add('gone');
+  for (const dedo of e.changedTouches) onda(dedo);
   const t = [...e.touches], now = performance.now(), [cx, cy] = centroid(t);
   if (!g) {
     g = { start: now, last: now, moved: 0, max: t.length, x: cx, y: cy, ox: cx, oy: cy, tapDrag: false };

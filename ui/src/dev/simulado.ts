@@ -56,7 +56,7 @@ function servidorSimulado({ port, method, path }: { port: number; method: string
         jobs: [
           { job_id: "a1", status: "done", comp_name: "Entrevista 01", review_status: "delivered", review: { total: 42, claude_changed: 5 }, duration_seconds: 38 },
           { job_id: "b2", status: "review", comp_name: "Entrevista 02", review: { total: 30, claude_changed: 3 } },
-          { job_id: "c3", status: "running", filename: "clipe.wav", transcription_level: "palavra" },
+          { job_id: "c3", status: "running", filename: "clipe.wav", transcription_level: "palavra", etapa: "alinhando" },
         ],
       });
     if (path === "/claude/status") return ok({ has_key: true, model: "claude-sonnet-5-5" });
@@ -90,11 +90,13 @@ function servidorSimulado({ port, method, path }: { port: number; method: string
           { id: "b", nome: "Buzina", emoji: "📯", inicio: 0, fim: null, volumeDb: 0, duracao: 1.4, usos: 3 },
           { id: "c", nome: "Risada", emoji: "😂", inicio: 0.4, fim: 2.1, volumeDb: -2, duracao: 4 },
         ],
-        tocando: null,
+        tocando: "c",
+        progresso: { desde: 1, duracaoMs: 4000, decorridoMs: 1000 },
         destino: { discord: true, obs: true },
         discordPronto: true,
         obsPronto: true,
       });
+    if (path === "/api/niveis") return ok({ "1": Math.random(), "2": Math.random() * 0.6 });
     if (path.startsWith("/api/som/onda")) return ok({ picos: Array.from({ length: 80 }, (_, i) => Math.abs(Math.sin(i / 5)) * 0.9) });
   }
   return { status: 404, body: "{}" };
@@ -184,6 +186,10 @@ export function ligarSimulado() {
           const id = (args as { req: { id: string } }).req.id;
           return { id, size: id === "chrome" ? 820_000_000 : 64_000_000, files: 120, found: true };
         }
+        case "clean_run_one": {
+          const id = (args as { req: { id: string } }).req.id;
+          return { id, freed: id === "chrome" ? 810_000_000 : 60_000_000, files: 118, kept: 2 };
+        }
         case "is_admin":
         case "admin_disponivel":
           return false;
@@ -215,6 +221,12 @@ export function ligarSimulado() {
               void emit("proc-log", { id, line: JSON.stringify({ ev: "watch", state: "navegador", app: "Chrome", title: "YouTube" }), err: false });
               void emit("proc-log", { id, line: JSON.stringify({ ev: "found", url: "https://www.youtube.com/watch?v=xyz", title: "Vídeo achado", origem: "aba", platform: "youtube" }), err: false });
             }, 400);
+          // um download de mentira: progresso e fim
+          if (id.startsWith("bx-")) {
+            const linha = (o: object) => void emit("proc-log", { id, line: JSON.stringify(o), err: false });
+            [20, 55, 90].forEach((pct, i) => setTimeout(() => linha({ ev: "status", msg: `Baixando ${pct}%` }), 300 * (i + 1)));
+            setTimeout(() => linha({ ev: "done", files: ["C:\\Users\\voce\\Downloads\\Baixador\\video.mp4"], size: 12_000_000 }), 1500);
+          }
           return null;
         }
         case "stop_process": {

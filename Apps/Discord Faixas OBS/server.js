@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { Obs } from "./lib/obs.js";
 import { Voz } from "./lib/voz.js";
-import { Sons, pcmDoSom } from "./lib/sons.js";
-import { WavAlinhado } from "./lib/wav.js";
+import { Sons, pcmDoSom, ffprobeDuracao } from "./lib/sons.js";
+import { conferirVideos, recuperarSessao } from "./lib/conferir.js";
+import { WavAlinhado, nivelDoPcm } from "./lib/wav.js";
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const ARQ_CFG = path.join(RAIZ, "config.json");
@@ -57,7 +58,7 @@ function vagasLivres() {
 const obsCfg = process.argv.includes("--sem-obs") ? { ...cfg.obs, url: "ws://127.0.0.1:1" } : cfg.obs;
 const obs = new Obs(obsCfg, PORTA, log, (tipo, e) => {
   if (tipo === "gravacao") aoGravacao(e).catch((er) => log("gravacao: " + er.message));
-  if (tipo === "arquivo") { fatEstado.partes++; fatEstado.cortes.push({ em: Date.now(), arquivo: e.newOutputPath }); log(`Nova parte: ${e.newOutputPath}`); }
+  if (tipo === "arquivo") { sessao?.videos.add(e.newOutputPath); fatEstado.partes++; fatEstado.cortes.push({ em: Date.now(), arquivo: e.newOutputPath }); log(`Nova parte: ${e.newOutputPath}`); }
 });
 setInterval(() => { if (obs.conectado) obs.aplicarDuck(cfg.duck).catch(() => {}); }, 15000);
 
@@ -93,6 +94,7 @@ function enviar(u, dados) {
 function aoPcm(id, pcm) {
   const p = pessoas.get(id); if (!p) return;
   p.ultimoPcm = Date.now();
+  p.nivel = nivelDoPcm(pcm);
   if (!p.mudo) { enviar(id, pcm); enviar("mix", pcm); }
   if (sessao && !sessao.pausaDesde) {
     let w = sessao.wavs.get(id);
@@ -129,7 +131,7 @@ async function aoGravacao(e) {
   if (st === "OBS_WEBSOCKET_OUTPUT_STARTED") {
     const pasta = path.join(RAIZ, cfg.pastaBackup || "backup", new Date().toISOString().replace(/[:.]/g, "-"));
     fs.mkdirSync(pasta, { recursive: true });
-    sessao = { pasta, inicioMs: Date.now(), pausadoMs: 0, pausaDesde: 0, wavs: new Map(), extras: new Set([...pessoas.values()].filter((p) => p.extra).map((p) => p.nome)), graves: 0, video: e.outputPath };
+    sessao = { pasta, inicioMs: Date.now(), pausadoMs: 0, pausaDesde: 0, wavs: new Map(), extras: new Set([...pessoas.values()].filter((p) => p.extra).map((p) => p.nome)), graves: 0, videos: new Set([e.outputPath]) };
     Object.assign(fatEstado, { partes: 1, ultimoCorteMs: Date.now(), cortes: [] });
     fs.writeFileSync(ARQ_SESSAO, JSON.stringify({ pasta, inicioMs: sessao.inicioMs }));
     log("Gravação iniciada: backup em " + pasta);
@@ -139,14 +141,16 @@ async function aoGravacao(e) {
     sessao.pausadoMs += Date.now() - sessao.pausaDesde; sessao.pausaDesde = 0;
   } else if (st === "OBS_WEBSOCKET_OUTPUT_STOPPED" && sessao) {
     const s = sessao; sessao = null;
+    s.duracaoS = (Date.now() - s.inicioMs - s.pausadoMs - (s.pausaDesde ? Date.now() - s.pausaDesde : 0)) / 1000;
+    s.videos.add(e.outputPath);
     for (const w of s.wavs.values()) w.fechar();
     fs.rmSync(ARQ_SESSAO, { force: true });
     for (const [id, p] of pessoas) if (!p.presente) { pessoas.delete(id); obs.removerFonte(nomeFonte(p)).catch(() => {}); }
-    await conferir(s, e.outputPath);
+    await conferir(s);
   }
 }
 
-async function conferir(s, video) {
+async function conferir(s) {
   verificacao = { estado: "rodando", progresso: "0%" };
   try {
     const problemas = [];
@@ -156,7 +160,7 @@ async function conferir(s, video) {
       verificacao.progresso = `${Math.round(((i + 1) / Math.max(1, wavs.length)) * 100)}%`;
       if (!fs.existsSync(w.caminho) || fs.statSync(w.caminho).size <= 44) problemas.push(`Backup vazio: ${path.basename(w.caminho)}`);
     });
-    if (video && !fs.existsSync(video)) problemas.push("O arquivo de vídeo do OBS não foi encontrado.");
+    problemas.push(...(await conferirVideos({ videos: [...s.videos], esperadoS: s.duracaoS, duracaoDe: ffprobeDuracao })));
     // vozes extras ficam com o usuario (nunca sao apagadas)
     const extrasDir = path.join(RAIZ, cfg.pastaExtras || "extras", path.basename(s.pasta));
     for (const w of s.wavs.values()) {
@@ -199,7 +203,7 @@ setInterval(async () => {
 
 // ── soundboard ───────────────────────────────────────────────────────────────
 const sons = new Sons(RAIZ);
-let tocandoId = null, procSom = null;
+let tocandoId = null, procSom = null, tocandoDesde = 0, tocandoDurMs = 0;
 function pararSom() { try { procSom?.kill(); } catch { /* ja acabou */ } procSom = null; tocandoId = null; voz?.parar(); }
 function tocar(id, previa) {
   pararSom();
@@ -207,6 +211,9 @@ function tocar(id, previa) {
   som.usos = (som.usos || 0) + 1; sons.salvar();
   const d = sons.dados.destino;
   procSom = pcmDoSom(som, sons.pasta, previa); tocandoId = id;
+  const trecho = { ...som, ...(previa || {}) };
+  tocandoDesde = Date.now(); tocandoDurMs = Math.max(100, (trecho.fim - trecho.inicio) * 1000);
+  procSom.on("error", () => { tocandoId = null; alertas.set("ffmpeg", "Não achei o ffmpeg: o soundboard não consegue tocar."); });
   if (d.discord && voz?.pronto) voz.tocarPcm(procSom.stdout);
   if (d.obs) procSom.stdout.on("data", (b) => enviar("soundboard", b));
   if (!d.discord || !voz?.pronto) procSom.stdout.resume();
@@ -222,11 +229,17 @@ if (process.argv.includes("--sem-discord") || !cfg.token || cfg.token.startsWith
 }
 
 // ── HTTP ─────────────────────────────────────────────────────────────────────
-const corpo = (req) => new Promise((ok) => { let b = ""; req.on("data", (d) => { b += d; }); req.on("end", () => { try { ok(b ? JSON.parse(b) : {}); } catch { ok({}); } }); });
+const corpo = (req) => new Promise((ok, falha) => {
+  let b = "";
+  req.on("data", (d) => { b += d; if (b.length > 64 * 1024) { falha(new Error("Pedido grande demais.")); req.destroy(); } });
+  req.on("end", () => { try { ok(b ? JSON.parse(b) : {}); } catch { ok({}); } });
+});
 const json = (res, cod, obj) => { res.writeHead(cod, { "Content-Type": "application/json; charset=utf-8" }); res.end(JSON.stringify(obj)); };
 // A Central chama pela ponte nativa (sem Origin) e as fontes do OBS vêm do próprio servidor.
 // Qualquer outro site aberto no navegador fica de fora (não manda comandos nem escuta as vozes).
-const origemOk = (req) => { const o = req.headers.origin; return !o || o === `http://127.0.0.1:${PORTA}` || o === `http://localhost:${PORTA}`; };
+// O Host tambem e conferido: um site que aponta o proprio nome para 127.0.0.1 (DNS rebinding) fica de fora.
+const nomesLocais = [`127.0.0.1:${PORTA}`, `localhost:${PORTA}`];
+const origemOk = (req) => { const o = req.headers.origin; return nomesLocais.includes(req.headers.host) && (!o || nomesLocais.some((n) => o === `http://${n}`)); };
 
 function estado() {
   const livres = vagasLivres();
@@ -259,7 +272,9 @@ const rotas = {
   "POST /api/gravacao": async (b) => { await obs.gravar(b.acao); return { ok: true }; },
   "POST /api/fatiar": (b) => { for (const k of Object.keys(fat)) if (b[k] !== undefined) fat[k] = b[k]; cfg.fatiar = fat; salvarCfg({ fatiar: fat }); fatEstado.ultimoCorteMs = Date.now(); return fat; },
   "POST /api/fatiar/agora": async () => { fatEstado.ultimoCorteMs = Date.now(); await obs.fatiarAgora(); return { ok: true }; },
-  "GET /api/sons": () => ({ sons: sons.dados.sons, tocando: tocandoId, destino: sons.dados.destino, discordPronto: !!voz?.pronto, obsPronto: obs.conectado }),
+  // lido varias vezes por segundo pelo painel: so o nivel de quem mandou audio agora
+  "GET /api/niveis": () => Object.fromEntries([...pessoas.values()].map((p) => [p.id, Date.now() - p.ultimoPcm < 250 ? p.nivel : 0])),
+  "GET /api/sons": () => ({ sons: sons.dados.sons, tocando: tocandoId, progresso: tocandoId ? { desde: tocandoDesde, duracaoMs: tocandoDurMs, decorridoMs: Date.now() - tocandoDesde } : null, destino: sons.dados.destino, discordPronto: !!voz?.pronto, obsPronto: obs.conectado }),
   "POST /api/som/tocar": (b) => { tocar(b.id, b.previa); return { ok: true }; },
   "POST /api/som/parar": () => { pararSom(); return { ok: true }; },
   "POST /api/som/favorito": (b) => { sons.achar(b.id).favorito = !!b.favorito; sons.salvar(); return { ok: true }; },
@@ -300,6 +315,15 @@ new WebSocketServer({ server: servidor, path: "/ws", verifyClient: ({ req }) => 
 
 servidor.on("error", (e) => { log(e.code === "EADDRINUSE" ? `Porta ${PORTA} ocupada: o bot já está aberto?` : e.message); process.exit(1); });
 servidor.listen(PORTA, "127.0.0.1", () => log(`Discord Faixas OBS em http://127.0.0.1:${PORTA} (heartbeat ok)`));
+// Gravacao que ficou aberta (bot fechado no meio): conserta os WAV e avisa.
+const recuperada = recuperarSessao(ARQ_SESSAO);
+if (recuperada) {
+  alertas.set("recuperada", `A última gravação foi interrompida: ${recuperada.arquivos} voz(es) recuperada(s) em ${recuperada.pasta}.`);
+  log(`Backup recuperado: ${recuperada.pasta}`);
+}
+const encerrar = () => { for (const w of sessao?.wavs.values() ?? []) w.fechar(); process.exit(0); };
+for (const sinal of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.on(sinal, encerrar);
+
 const batida = () => fs.writeFileSync(path.join(logArq, "heartbeat"), String(Date.now()));
 batida(); // já na largada: um heartbeat velho de outra execução não derruba o bot
 setInterval(batida, 15000);

@@ -1,5 +1,6 @@
 // Buscador de Vagas — pagina. Texto que vem dos sites entra sempre como texto (nunca innerHTML).
 import { mdParaHtml } from './md.js';
+import { atualizarLista } from './lista.js';
 
 const $ = (id) => document.getElementById(id);
 let E = null; // ultimo /api/estado
@@ -191,7 +192,11 @@ function desenhar() {
   const lista = E.vagas.filter(fn);
   desenharFiltros();
   desenharLacunas();
-  $('lista').replaceChildren(...lista.map(linha));
+  atualizarLista($('lista'), lista, {
+    chave: (v) => v.id,
+    assinatura: (v) => JSON.stringify([v.titulo, v.empresa, v.local, v.logo, v.status, Boolean(v.preparo), v.analise.nota, v.fontes, v.publicada, v.candidatouEm]),
+    criar: linha,
+  });
   desenharVazio(lista);
   desenharEstado();
   if (folhaAberta?.tipo === 'vaga') desenharVaga(folhaAberta.id, false);

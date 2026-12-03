@@ -234,6 +234,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   .vr-hover { width: 100%; }
   .dest span { max-width: 46vw; }
 }
+#v-biblioteca .lista { position: relative; }
+.vrow.ja { animation: none; opacity: 1; transform: none; }
+.confete { position: fixed; z-index: 1100; width: 8px; height: 12px; border-radius: 2px; pointer-events: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .nome .letra, .vrow, .folha, .veu, .toast, .vista, .sorteado { animation: none; opacity: 1; transform: none; }
   .vr-hover, .vrow .fundo, .item .ctl { transition: none; }

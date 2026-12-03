@@ -8,6 +8,7 @@ import { abrirSomNativo } from './native-audio.js';
 import { abrirFonteNativa, fonteNativaSuportada } from './native-source.js';
 import { mostrarQrEmOnda } from './qr-onda.js';
 import { ajustarSdp, ordenarCodecs } from './sdp.js';
+import { atualizarLista } from './lista.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -606,8 +607,6 @@ function desenharLink() {
 
 // ---------- desenho ----------
 function desenharEspectadores() {
-  const ul = $('espectadores');
-  ul.replaceChildren();
   const item = (v, pedido) => {
     const li = document.createElement('li');
     if (pedido) li.className = 'pedido';
@@ -645,10 +644,13 @@ function desenharEspectadores() {
       });
     } else b('Expulsar', 'fantasma', () => enviar({ t: 'kick', id: v.id }));
     li.append(info, acoes);
-    ul.append(li);
+    return li;
   };
-  for (const v of st.pendentes.values()) item(v, true);
-  for (const v of st.espectadores.values()) item(v, false);
+  atualizarLista($('espectadores'), [...[...st.pendentes.values()].map((v) => [v, true]), ...[...st.espectadores.values()].map((v) => [v, false])], {
+    chave: ([v]) => v.id,
+    assinatura: ([v, pedido]) => JSON.stringify([pedido, v.name, v.relay, v.via, v.ip, v.conexao, Math.round(v.stats?.fps || 0), Math.round(v.stats?.rtt || 0)]),
+    criar: ([v, pedido]) => item(v, pedido),
+  });
   $('sem-espectadores').classList.toggle('hidden', st.pendentes.size + st.espectadores.size > 0);
 }
 

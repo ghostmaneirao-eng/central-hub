@@ -80,6 +80,7 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
   const [erro, setErro] = useState("");
   const [volumes, setVolumes] = useState<Record<string, number>>({});
   const montado = useRef(true);
+  const listaPessoas = useRef<HTMLDivElement>(null);
   const timers = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -103,6 +104,28 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
     const t = setInterval(() => !document.hidden && ler(), 1000);
     return () => clearInterval(t);
   }, [ler]);
+
+  // Medidor de voz: le os niveis varias vezes por segundo e mexe direto na barra (sem redesenhar o painel).
+  const temGente = estado !== null && estado !== "off" && estado.pessoas.length > 0;
+  useEffect(() => {
+    if (!temGente) return;
+    let esperando = false;
+    const t = setInterval(async () => {
+      if (esperando || document.hidden) return;
+      esperando = true;
+      try {
+        const niveis = await bot<Record<string, number>>("GET", "/api/niveis");
+        listaPessoas.current?.querySelectorAll<HTMLElement>("[data-voz]").forEach((el) => {
+          el.style.transform = `scaleX(${niveis[el.dataset.voz!] ?? 0})`;
+        });
+      } catch {
+        /* bot antigo ou fora do ar: a barra fica parada */
+      } finally {
+        esperando = false;
+      }
+    }, 150);
+    return () => clearInterval(t);
+  }, [temGente]);
 
   const escolher = (k: keyof Escolhas, v: boolean) => {
     const n = { ...escolhas, [k]: v };
@@ -334,7 +357,7 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
               </p>
             )}
             {e.pessoas.length === 0 && <p className="muted">Ninguém no canal de voz ainda. Quem entrar aparece aqui com o próprio volume.</p>}
-            <div className="grav-list">
+            <div className="grav-list" ref={listaPessoas}>
               {e.pessoas.map((p) => {
                 const db = volumes[p.id] ?? p.db ?? 0;
                 return (
@@ -348,6 +371,9 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
                       {p.estado === "ouvido" && <span className="chip ok">ouvido pelo OBS</span>}
                       {p.estado === "falando" && <span className="chip">falando…</span>}
                       {p.estado === "alerta" && <span className="chip bad">sem áudio no OBS</span>}
+                      <span className="grav-vu" aria-hidden="true">
+                        <i data-voz={p.id} />
+                      </span>
                     </div>
                     <input type="range" min={-60} max={10} step={0.5} value={db} aria-label={`Volume de ${p.nome}`} disabled={!e.obs || p.db === null} onChange={(ev) => mudarVolume(p, Number(ev.target.value))} />
                     <span className="grav-db">

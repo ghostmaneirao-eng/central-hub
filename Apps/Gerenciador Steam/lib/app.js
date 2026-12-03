@@ -65,7 +65,11 @@ const appidDe = (v) => {
   return Number.isInteger(n) && n > 0 && n < 1e9 ? n : null;
 };
 
-export function createApp({ root, port, armazem, local = async () => ({ conta: null, instalados: new Set() }), steam = steamPadrao, bot = botPadrao, traduzir = traduzirPadrao, log = () => {}, encerrar = () => {}, fetchImpl = fetch, pausa = 250, pausaBot = 900 }) {
+const VALE_CONTAGEM_MS = 7 * 24 * 3600 * 1000;
+/** Reconta o que nunca foi contado, o que foi jogado desde a contagem e o que tem mais de uma semana. */
+export const precisaContar = (jogo, conta, agora = Date.now()) => !conta || conta.minutos !== jogo.minutos || agora - (conta.quando || 0) > VALE_CONTAGEM_MS;
+
+export function createApp({ root, port, armazem, local = async () => ({ conta: null, instalados: new Set() }), steam = steamPadrao, bot = botPadrao, traduzir = traduzirPadrao, log = () => {}, encerrar = () => {}, fetchImpl = fetch, pausa = 250, pausaBot = 900, esperas429 = [30000, 60000, 120000] }) {
   const pub = path.join(root, 'public');
   let pc = { conta: null, instalados: new Set() };
   const lendoLocal = local()
@@ -160,15 +164,28 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
     const usaApi = Boolean(exigir({ chave: false }).chave);
     const novos = {};
     const ja = conquistasResumo();
-    const alvo = biblioteca().jogos.filter((j) => (tudo || j.minutos > 0) && !ja[j.appid]);
+    const alvo = biblioteca().jogos.filter((j) => (tudo || j.minutos > 0) && precisaContar(j, ja[j.appid]))
+      .sort((a, b) => (ja[a.appid]?.quando || 0) - (ja[b.appid]?.quando || 0)); // nunca contados primeiro
     varredura = { feitos: 0, total: alvo.length, erros: 0, fonte: usaApi ? 'api' : 'bot' };
     // relê o arquivo antes de gravar: o /api/jogo pode ter gravado uma contagem mais nova no meio
     const salvar = () => armazem.gravar('conquistas.json', { ...conquistasResumo(), ...novos });
-    for (const j of alvo) {
+    let limitado = 0;
+    for (let i = 0; i < alvo.length; i++) {
+      const j = alvo[i];
       try {
         const r = await conquistasDe(j.appid, { resumo: true });
-        novos[j.appid] = { total: r.total, feitas: r.feitas, quando: Date.now() };
+        novos[j.appid] = { total: r.total, feitas: r.feitas, minutos: j.minutos, quando: Date.now() };
+        limitado = 0;
       } catch (e) {
+        if (e.status === 429 && limitado < esperas429.length) {
+          salvar();
+          const ms = esperas429[limitado++];
+          varredura.esperando = Date.now() + ms;
+          await new Promise((r) => setTimeout(r, ms));
+          delete varredura.esperando;
+          i--; // o mesmo jogo de novo
+          continue;
+        }
         varredura.erros++;
         if (e.status === 403 || e.status === 429) {
           varredura.parou = e.message;
@@ -235,7 +252,8 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
       try {
         conquistas = await conquistasDe(appid);
         const cache = conquistasResumo();
-        cache[appid] = { total: conquistas.total, feitas: conquistas.feitas, quando: Date.now() };
+        const minutos = biblioteca().jogos.find((x) => x.appid === appid)?.minutos;
+        cache[appid] = { total: conquistas.total, feitas: conquistas.feitas, minutos, quando: Date.now() };
         armazem.gravar('conquistas.json', cache);
       } catch (e) {
         erroConquistas = e.message;

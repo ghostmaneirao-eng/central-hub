@@ -1,4 +1,6 @@
 // Gerenciador Steam — pagina. Estado vem de /api/estado; cada vista busca o resto quando abre.
+import { atualizarLista } from './lista.js';
+
 const $ = (id) => document.getElementById(id);
 let E = null;
 let vista = 'biblioteca';
@@ -148,11 +150,22 @@ function vistaBiblioteca() {
     }, 180);
   });
   const ordem = el('select', { class: 'sel', 'aria-label': 'Ordenar', onchange: (e) => ((biblio.ordem = e.target.value), vistaBiblioteca()) }, ...[['nome', 'Nome'], ['horas', 'Mais horas'], ['recentes', 'Jogados há pouco'], ['conquistas', '% de conquistas']].map(([k, t]) => el('option', { value: k, selected: biblio.ordem === k }, t)));
+  // a mesma <ul> continua entre redesenhos: so entra, sai ou muda de lugar o que mudou
+  let ul = null;
+  if (lista.length) {
+    ul = v.querySelector(':scope > ul.lista') || el('ul', { class: 'lista' });
+    for (const li of ul.children) li.classList.add('ja'); // recolocar a lista reiniciaria a entrada
+    atualizarLista(ul, lista.slice(0, biblio.limite).map((j, i) => [j, i]), {
+      chave: ([j]) => String(j.appid),
+      assinatura: ([j]) => JSON.stringify([j.nome, j.minutos, j.origem, j.instalado, E.conquistas?.[j.appid]?.feitas, E.conquistas?.[j.appid]?.total, E.roleta.filtro.excluir.includes(j.appid)]),
+      criar: ([j, i]) => linhaJogo(j, i),
+    });
+  }
   v.replaceChildren(...[
     ...avisos,
     el('div', { class: 'barra-ferr' }, busca, ordem),
     el('nav', { class: 'filtros', 'aria-label': 'Origem' }, pil('todos', 'Todos'), pil('meu', 'Meus'), pil('familia', 'Família'), pil('instalado', 'Instalados')),
-    lista.length ? el('ul', { class: 'lista' }, lista.slice(0, biblio.limite).map(linhaJogo)) : vazio('Nenhum jogo com esse nome.'),
+    ul || vazio('Nenhum jogo com esse nome.'),
     lista.length > biblio.limite ? el('button', { class: 'botao mais', type: 'button', onclick: () => ((biblio.limite += 240), vistaBiblioteca()) }, `Mostrar mais (${lista.length - biblio.limite})`) : null,
   ].filter(Boolean));
 }
@@ -258,6 +271,28 @@ function resultado({ jogo, candidatos }) {
   );
 }
 
+/** Confete saindo do rolo quando o jogo e sorteado. */
+function comemorar(origem) {
+  if (reduzir.matches) return;
+  const r = origem.getBoundingClientRect();
+  const cores = ['#f0a93b', '#66c0f4', '#9be15d', '#ff6b8a', '#ffffff'];
+  for (let i = 0; i < 40; i++) {
+    const c = el('i', { class: 'confete', 'aria-hidden': 'true', style: `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;background:${cores[i % cores.length]}` });
+    document.body.append(c);
+    const x = (Math.random() - 0.5) * r.width;
+    const sobe = 60 + Math.random() * 140;
+    const giro = (Math.random() - 0.5) * 900;
+    c.animate(
+      [
+        { transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
+        { transform: `translate(${x * 0.7}px, ${-sobe}px) rotate(${giro / 2}deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(${x}px, ${sobe}px) rotate(${giro}deg)`, opacity: 0 },
+      ],
+      { duration: 900 + Math.random() * 600, easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' },
+    ).onfinish = () => c.remove();
+  }
+}
+
 async function girar() {
   const b = $('girar');
   if (b) b.disabled = true;
@@ -277,13 +312,18 @@ async function girar() {
     const alvo = 34 * larg + 128 - meio + (Math.random() * 120 - 60);
     $('resultado').replaceChildren(el('p', { class: 'mut', style: 'text-align:center' }, 'Girando…'));
     void fita.offsetWidth;
-    fita.style.transition = 'transform 3400ms cubic-bezier(0.12, 0.8, 0.18, 1)';
+    fita.style.transition = 'transform 4200ms cubic-bezier(0.08, 0.82, 0.08, 1)'; // freia devagar no fim
     fita.style.transform = `translateX(${-alvo}px)`;
-    fita.addEventListener('transitionend', () => $('resultado')?.replaceChildren(resultado(sorteio)), { once: true });
+    fita.addEventListener('transitionend', () => {
+      const alvo = $('resultado');
+      if (!alvo) return;
+      alvo.replaceChildren(resultado(sorteio));
+      comemorar(fita.parentElement);
+    }, { once: true });
   } catch (e) {
     aviso(e.message);
   } finally {
-    setTimeout(() => $('girar') && ($('girar').disabled = false), reduzir.matches ? 0 : 3400);
+    setTimeout(() => $('girar') && ($('girar').disabled = false), reduzir.matches ? 0 : 4200);
   }
 }
 
@@ -635,6 +675,9 @@ function configurar() {
 }
 
 /* ---------- geral ---------- */
+/** Troca de aba com transicao do navegador (quando existe e o movimento nao esta reduzido). */
+const transicao = (f) => (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(f) : f());
+
 function trocarVista(v) {
   vista = v;
   for (const b of document.querySelectorAll('[data-vista]')) b.setAttribute('aria-pressed', String(b.dataset.vista === v));
@@ -697,7 +740,7 @@ function nomeSurgindo() {
 
 async function iniciar() {
   nomeSurgindo();
-  document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => trocarVista(b.dataset.vista)));
+  document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => transicao(() => trocarVista(b.dataset.vista))));
   $('b-atualizar').addEventListener('click', atualizar);
   $('b-varrer').addEventListener('click', varrer);
   $('b-config').addEventListener('click', configurar);

@@ -7,41 +7,29 @@
 const q = new URLSearchParams(location.search);
 const U = q.get("u") || "", C = q.get("c") || "M", AGC = q.get("agc") === "1";
 const ctx = new AudioContext({ sampleRate: 48000 });
-const fila = []; let lidos = 0, ganho = 1, nivel = 0;
-const proc = ctx.createScriptProcessor(2048, 0, 2);
-proc.onaudioprocess = (e) => {
-  const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1);
-  let soma = 0;
-  for (let i = 0; i < L.length; i++) {
-    let l = 0, r = 0;
-    if (fila.length) {
-      const b = fila[0]; l = b[lidos] * ganho; r = b[lidos + 1] * ganho; lidos += 2;
-      if (lidos >= b.length) { fila.shift(); lidos = 0; }
-    }
-    if (C === "L") { L[i] = (l + r) / 2; R[i] = 0; } else if (C === "R") { L[i] = 0; R[i] = (l + r) / 2; } else { L[i] = l; R[i] = r; }
-    soma += l * l;
-  }
-  nivel = Math.sqrt(soma / L.length);
-  if (AGC && nivel > 0.001) ganho += ((0.12 / nivel) - ganho) * 0.02, ganho = Math.min(4, Math.max(0.5, ganho));
-  if (fila.length > 25) { fila.splice(0, fila.length - 25); lidos = 0; } // nunca acumula atraso (> ~0,5 s)
-};
 const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
-proc.connect(lim).connect(ctx.destination);
+lim.connect(ctx.destination);
+let no = null, nivel = 0;
+const pronto = ctx.audioWorklet.addModule("/faixa-worklet.js").then(() => {
+  no = new AudioWorkletNode(ctx, "faixa", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { canal: C, agc: AGC } });
+  no.port.onmessage = (m) => { nivel = m.data; };
+  no.connect(lim);
+});
 
 function conectar() {
   const ws = new WebSocket(`ws://${location.host}/ws?u=${encodeURIComponent(U)}`);
   ws.binaryType = "arraybuffer";
   ws.onmessage = (m) => {
-    if (typeof m.data === "string") return;
+    if (typeof m.data === "string" || !no) return;
     const s16 = new Int16Array(m.data), f = new Float32Array(s16.length);
     for (let i = 0; i < s16.length; i++) f[i] = s16[i] / 32768;
-    fila.push(f);
+    no.port.postMessage(f, [f.buffer]);
     if (ctx.state !== "running") ctx.resume();
   };
   const t = setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ nivel })); }, 500);
   ws.onclose = () => { clearInterval(t); setTimeout(conectar, 1000); };
 }
-conectar();
+pronto.then(conectar);
 </script>
 </body></html>
 

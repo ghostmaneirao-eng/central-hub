@@ -1,4 +1,4 @@
-// Compartilhar Tela — servidor (2.0.0).
+// Compartilhar Tela — servidor (2.1.0).
 // node server.js [--open]   (porta 47820 ou PORT; config.json opcional)
 import http from 'node:http';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { createWinAudio } from './lib/winaudio.js';
 import { createWinList } from './lib/winlist.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const VERSAO = '2.0.0';
+const VERSAO = '2.1.0';
 const WS_POR_IP = 12;
 
 const log = createLogger(path.join(root, 'logs'));

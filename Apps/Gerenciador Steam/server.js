@@ -1,4 +1,4 @@
-// Gerenciador Steam — servidor (1.0.0). node server.js [--open]   (porta 47855 ou PORT)
+// Gerenciador Steam — servidor (1.1.0). node server.js [--open]   (porta 47855 ou PORT)
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

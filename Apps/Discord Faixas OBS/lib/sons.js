@@ -6,7 +6,8 @@ import { spawn, execFile } from "node:child_process";
 
 const PICO_MAX_DB = -12;
 
-function ffprobeDuracao(arq) {
+/** Duracao em segundos (0 se o arquivo estiver incompleto ou o ffprobe faltar). */
+export function ffprobeDuracao(arq) {
   return new Promise((ok) => execFile("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", arq],
     (e, out) => ok(e ? 0 : Number(String(out).trim()) || 0)));
 }
@@ -15,6 +16,7 @@ function picoDb(arq, inicio, fim) {
   return new Promise((ok) => {
     const p = spawn("ffmpeg", ["-hide_banner", "-nostats", "-ss", String(inicio), "-to", String(fim), "-i", arq, "-af", "volumedetect", "-f", "null", "-"]);
     let err = ""; p.stderr.on("data", (d) => { err += d; });
+    p.on("error", () => ok(0));
     p.on("close", () => { const m = err.match(/max_volume:\s*(-?[\d.]+) dB/); ok(m ? Number(m[1]) : 0); });
   });
 }
@@ -34,9 +36,13 @@ export class Sons {
     this.arq = path.join(raiz, "soundboard.json");
     fs.mkdirSync(this.pasta, { recursive: true });
     this.dados = { sons: [], destino: { discord: true, obs: true } };
-    try { this.dados = { ...this.dados, ...JSON.parse(fs.readFileSync(this.arq, "utf8")) }; } catch { /* novo */ }
+    try { this.dados = { ...this.dados, ...JSON.parse(fs.readFileSync(this.arq, "utf8")) }; }
+    catch (e) {
+      // arquivo estragado: guarda uma copia antes de comecar uma biblioteca nova por cima
+      if (e.code !== "ENOENT") fs.copyFileSync(this.arq, this.arq + ".bak");
+    }
   }
-  salvar() { fs.writeFileSync(this.arq, JSON.stringify(this.dados, null, 2)); }
+  salvar() { fs.writeFileSync(this.arq + ".tmp", JSON.stringify(this.dados, null, 2)); fs.renameSync(this.arq + ".tmp", this.arq); }
   achar(id) { const s = this.dados.sons.find((x) => x.id === id); if (!s) throw new Error("Som nao encontrado."); return s; }
 
   async adicionar(origem, nome) {
@@ -71,9 +77,10 @@ export class Sons {
 
   onda(id, n = 240) {
     const s = this.achar(id);
-    return new Promise((ok) => {
+    return new Promise((ok, falha) => {
       const p = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", path.join(this.pasta, s.arquivo), "-f", "s16le", "-ac", "1", "-ar", "8000", "pipe:1"]);
       const partes = []; p.stdout.on("data", (d) => partes.push(d));
+      p.on("error", () => falha(new Error("Nao achei o ffmpeg.")));
       p.on("close", () => {
         const buf = Buffer.concat(partes), total = Math.floor(buf.length / 2), passo = Math.max(1, Math.floor(total / n)), picos = [];
         for (let i = 0; i < n && i * passo < total; i++) {

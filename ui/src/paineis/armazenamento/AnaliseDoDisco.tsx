@@ -2,6 +2,7 @@
 // arm-fim), mostra rosca por tipo, sugestoes, pastas (navegaveis) e maiores arquivos, com Lixeira.
 import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
+import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { chamar } from "../../api";
 import { formatarBytes } from "../../lib/projetos";
@@ -160,8 +161,11 @@ export function AnaliseDoDisco() {
       setErro(String(e));
     }
   }
-  async function entrar(p: Pasta) {
+  // sentido do mergulho: 1 entra (cresce a partir da linha clicada), -1 sobe (encolhe)
+  const [mergulho, setMergulho] = useState({ sentido: 1, y: 0 });
+  async function entrar(p: Pasta, y: number) {
     try {
+      setMergulho({ sentido: 1, y });
       setConteudo(await pasta(p.caminho));
       setAtual(p.caminho);
     } catch (e) {
@@ -172,6 +176,7 @@ export function AnaliseDoDisco() {
     if (!st?.raiz || atual === st.raiz) return;
     const pai = atual.replace(/[\\/][^\\/]+[\\/]?$/, "") || st.raiz;
     const destino = pai.length < st.raiz.length ? st.raiz : pai;
+    setMergulho({ sentido: -1, y: 0 });
     pasta(destino)
       .then((c) => {
         setConteudo(c);
@@ -322,7 +327,15 @@ export function AnaliseDoDisco() {
             </Cartao>
           )}
           <div className="arm-duas">
-            <section className="arm-lista" aria-label="Pastas">
+            <motion.section
+              key={atual}
+              className="arm-lista"
+              aria-label="Pastas"
+              initial={{ opacity: 0, scale: mergulho.sentido > 0 ? 0.9 : 1.08 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformOrigin: `50% ${mergulho.y}px` }}
+            >
               <h3 className="arm-titulo">
                 Pastas{" "}
                 <span className="muted small">
@@ -332,7 +345,7 @@ export function AnaliseDoDisco() {
               {conteudo.pastas.length === 0 && <p className="muted">Nada grande aqui dentro.</p>}
               {conteudo.pastas.map((p) => (
                 <div key={p.caminho} className="arm-item">
-                  <button className="arm-nav" onClick={() => entrar(p)} disabled={!p.tem_filhos} title={p.caminho}>
+                  <button className="arm-nav" onClick={(e) => entrar(p, (e.currentTarget.parentElement?.offsetTop ?? 0))} disabled={!p.tem_filhos} title={p.caminho}>
                     <span className="arm-nome">{p.nome}</span>
                     <span className="muted small">{formatarBytes(p.tamanho)}</span>
                   </button>
@@ -348,7 +361,7 @@ export function AnaliseDoDisco() {
                 </div>
               ))}
               {conteudo.pequenos > 0 && <p className="muted small">+ {formatarBytes(conteudo.pequenos)} em pastas pequenas</p>}
-            </section>
+            </motion.section>
             <section className="arm-lista" aria-label="Maiores arquivos">
               <h3 className="arm-titulo">Maiores arquivos {categoria !== null && <span className="muted small">· {CATEGORIAS[categoria]}</span>}</h3>
               {grandes.length === 0 && <p className="muted">Nenhum arquivo grande{categoria !== null ? " desse tipo" : ""}.</p>}

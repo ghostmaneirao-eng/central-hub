@@ -37,7 +37,9 @@ export function createArmazem(pasta) {
   const ler = (n, padrao) => {
     try {
       return JSON.parse(fs.readFileSync(arq(n), 'utf8'));
-    } catch {
+    } catch (e) {
+      // arquivo ilegivel (nao o que so nao existe): guarda uma copia antes que o proximo gravar o substitua
+      if (e.code !== 'ENOENT') try { fs.copyFileSync(arq(n), arq(n) + '.bak'); } catch {}
       return padrao;
     }
   };

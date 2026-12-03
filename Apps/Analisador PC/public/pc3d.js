@@ -284,7 +284,14 @@ export function criarPc3d(caixaHtml, { aoEscolher = () => {}, aoPasso = () => {}
   let pecas = []; // { p, obj, montada }
   let rotores = [];
   let escolhida = null;
-  const contorno = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), new T.LineBasicMaterial({ color: 0xf0a93b }));
+  const contorno = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), new T.LineBasicMaterial({ color: 0xf0a93b, transparent: true }));
+  const contornoBase = new T.Vector3(1, 1, 1);
+  let escolhidaEm = 0;
+  // a placa de video reiniciou: o Three refaz o resto, o ambiente (gerado na GPU) precisa ser refeito aqui
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    cena.environment?.dispose();
+    cena.environment = new T.PMREMGenerator(renderer).fromScene(new T.RoomEnvironment(), 0.04).texture;
+  });
   contorno.visible = false;
   gab.add(contorno);
   let animacoes = [];
@@ -443,7 +450,9 @@ export function criarPc3d(caixaHtml, { aoEscolher = () => {}, aoPasso = () => {}
       return;
     }
     const p = obj.userData.peca;
-    contorno.scale.set(...p.dims.map((d) => d + 6));
+    contornoBase.set(...p.dims.map((d) => d + 6));
+    contorno.scale.copy(contornoBase);
+    escolhidaEm = performance.now();
     contorno.visible = true;
     aoEscolher(p);
   }
@@ -507,7 +516,13 @@ export function criarPc3d(caixaHtml, { aoEscolher = () => {}, aoPasso = () => {}
       controles.target.lerpVectors(voo.de.alvo, voo.ate.alvo, suave(t));
       if (t >= 1) voo = null;
     }
-    if (escolhida) contorno.position.copy(escolhida.position);
+    if (escolhida) {
+      // o contorno "fecha" sobre a peca e depois respira
+      contorno.position.copy(escolhida.position);
+      const k = quieto() ? 1 : suave(Math.min(1, (agora - escolhidaEm) / 450));
+      contorno.scale.copy(contornoBase).multiplyScalar(1.3 - 0.3 * k);
+      contorno.material.opacity = quieto() ? 1 : k * (0.75 + 0.25 * Math.sin(agora / 260));
+    }
     if (!quieto()) for (const r of rotores) r.rotateY(dt * 9);
     controles.update();
     renderer.render(cena, camera);
@@ -525,7 +540,17 @@ export function criarPc3d(caixaHtml, { aoEscolher = () => {}, aoPasso = () => {}
     vista: voar,
     escolherPorId(id) {
       const x = pecas.find((k) => k.p.id === id);
-      if (x) escolher(x.obj);
+      if (!x) return;
+      escolher(x.obj);
+      // a camera se aproxima da peca escolhida, mantendo o angulo atual
+      const alvo = x.obj.getWorldPosition(new T.Vector3());
+      const dir = camera.position.clone().sub(controles.target);
+      const dist = Math.min(0.75, Math.max(0.45, dir.length()));
+      const cam = alvo.clone().add(dir.normalize().multiplyScalar(dist));
+      if (quieto()) {
+        camera.position.copy(cam);
+        controles.target.copy(alvo);
+      } else voo = { de: { cam: camera.position.clone(), alvo: controles.target.clone() }, ate: { cam, alvo }, t0: performance.now(), dur: 700 };
     },
     setAtivo(v) {
       ativo = v;

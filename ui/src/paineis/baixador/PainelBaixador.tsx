@@ -28,6 +28,7 @@ import {
   type ItemArquivado,
   type Tipo,
 } from "./formato";
+import { voarAte } from "./voar";
 import { LinhaDoVideo } from "./LinhaDoVideo";
 
 interface Config {
@@ -180,6 +181,7 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
           esperando.current[id]?.ok();
           delete esperando.current[id];
           setTimeout(lerHistorico, 400);
+          voarAte(document.querySelector(`[data-marca="${id}"] .vr-thumb`), document.querySelector('.bx-dock [aria-label="Pasta dos downloads"]'));
         }
         if (ev.ev === "error") {
           esperando.current[id]?.falha(new Error(ev.msg ?? "falhou"));
@@ -276,6 +278,7 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
         baixado: pronto,
         node: (
           <LinhaDoVideo
+            marca={a.jobId}
             thumb={a.meta?.thumb}
             cor={cor}
             kind={kind}
@@ -323,6 +326,7 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
           baixado: j.status === "pronto",
           node: (
             <LinhaDoVideo
+              marca={j.id}
               thumb={j.thumb}
               cor={j.status === "erro" ? "#ff5d6c" : cor}
               kind={j.kind}

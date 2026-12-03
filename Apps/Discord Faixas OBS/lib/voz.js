@@ -48,8 +48,7 @@ export class Voz {
         await Promise.race([entersState(this.conexao, VoiceConnectionStatus.Signalling, 5000), entersState(this.conexao, VoiceConnectionStatus.Connecting, 5000)]);
       } catch {
         this.h.log("Caiu do canal de voz; reconectando...");
-        try { this.conexao.destroy(); } catch { /* ja destruida */ }
-        setTimeout(() => this.entrar().catch((e) => this.h.log(e.message)), 3000);
+        this.reconectar();
       }
     });
     await entersState(this.conexao, VoiceConnectionStatus.Ready, 30000);
@@ -58,6 +57,19 @@ export class Voz {
     this.conexao.receiver.speaking.on("start", (id) => this.ouvir(id));
     this.conexao.receiver.speaking.on("end", (id) => this.h.aoFalar(id, false));
     for (const [, m] of canal.members) if (!m.user.bot || !this.cfg.ignorarBots) this.h.aoEntrar(m.id, m.displayName);
+  }
+
+  /** Tenta voltar ao canal ate conseguir, esperando cada vez mais (3 s ... 60 s). */
+  reconectar(tentativa = 1) {
+    try { this.conexao?.destroy(); } catch { /* ja destruida */ }
+    const espera = Math.min(60000, 3000 * 2 ** (tentativa - 1));
+    clearTimeout(this.timerReconexao);
+    this.timerReconexao = setTimeout(() => {
+      this.entrar().catch((e) => {
+        this.h.log(`Reconexao ${tentativa} falhou: ${e.message}`);
+        this.reconectar(tentativa + 1);
+      });
+    }, espera);
   }
 
   ouvir(id) {
