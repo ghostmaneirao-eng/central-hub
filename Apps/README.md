@@ -11,7 +11,7 @@ Cada pasta é um programa independente. O `central.json` dela diz à Central o n
 | `Compartilhar Tela/` | Compartilha a tela pela internet com captura direto da placa de vídeo | 2.1.0 | 47820 | Node; cloudflared e FFmpeg opcionais |
 | `Controle Remoto/` | Celular como mouse e teclado do PC | 1.2.0 | 47801 | Node |
 | `Discord Faixas OBS/` | Separa a voz de cada pessoa do Discord numa faixa do OBS | 1.2.0 | 47835 | Node, FFmpeg |
-| `Gerenciador Steam/` | Biblioteca, roleta, conquistas, cartas e guias da Steam | 1.1.0 | 47855 | Node |
+| `Gerenciador Steam/` | Roleta da biblioteca completa da Steam | 2.0.0 | 47855 | Node |
 | `Limpeza PC/` | Limpeza do Windows e análise de armazenamento | 1.7.0 | — | PowerShell 5.1 |
 
 As versões são as dos `central.json` em 03/12/2026. Mudou um programa? Suba `pacote.versao` para a instalação existente atualizar.

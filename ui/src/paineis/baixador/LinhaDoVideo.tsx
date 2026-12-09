@@ -1,6 +1,6 @@
 // Uma linha da lista do Download Media Tool (`zm`): miniatura com anel de progresso, titulo, botoes e barra.
 // Pedido do usuario (2026-11-26): ao passar o mouse no video, abrem ao lado Baixar, Arquivar e Excluir; ao
-// tirar o mouse, somem. Sai o "clique e baixe" com a seta (DeslizarParaConfirmar) e o deslizar para o lado.
+// tirar o mouse, somem. Sem "clique e baixe" com a seta nem deslizar para o lado.
 // Pelo teclado os botoes aparecem com o foco (:focus-within); em tela de toque ficam sempre visiveis.
 import { motion } from "motion/react";
 import { useState, type CSSProperties, type ReactNode } from "react";

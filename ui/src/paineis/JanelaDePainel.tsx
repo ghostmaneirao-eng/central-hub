@@ -2,12 +2,11 @@
 // So a Limpeza e o AeWhisper tem painel em janela separada.
 import { motion } from "motion/react";
 import { FundoDoPrograma } from "../efeitos/FundoDoPrograma";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { chamar } from "../api";
 import { EASE_PAGINA } from "../lib/movimento";
 import { carregarProjetos, type Projeto } from "../lib/projetos";
-import { PainelAeWhisper } from "./aewhisper/PainelAeWhisper";
-import { PainelLimpeza } from "./limpeza/PainelLimpeza";
+import { PainelAeWhisper, PainelLimpeza } from "./carregarSobDemanda";
 
 export function JanelaDePainel({ id }: { id: string }) {
   const [projeto, setProjeto] = useState<Projeto | null | undefined>(undefined);
@@ -32,8 +31,10 @@ export function JanelaDePainel({ id }: { id: string }) {
         <h1>{projeto.name}</h1>
       </motion.header>
       <main>
-        {id === "limpeza" && <PainelLimpeza hue={projeto.hue} />}
-        {id === "aewhisper" && <PainelAeWhisper hue={projeto.hue} onStart={() => comando && void chamar("start_process", { id: projeto.id, path: projeto.path, command: comando })} />}
+        <Suspense fallback={null}>
+          {id === "limpeza" && <PainelLimpeza hue={projeto.hue} />}
+          {id === "aewhisper" && <PainelAeWhisper hue={projeto.hue} onStart={() => comando && void chamar("start_process", { id: projeto.id, path: projeto.path, command: comando })} />}
+        </Suspense>
       </main>
     </div>
   );

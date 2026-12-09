@@ -40,6 +40,8 @@ try:
     import yt_dlp
     from PIL import Image, ImageFilter, ImageDraw, ImageFont
 except ImportError as exc:  # falta alguma biblioteca
+    if os.environ.get("BAIXADOR_SEM_JANELA"):  # testes: o erro aparece no terminal, sem janela travando
+        raise
     _root = tk.Tk()
     _root.withdraw()
     messagebox.showerror(

@@ -1,6 +1,6 @@
 {
     "id": "baixador",
-    "name": "Download Media Tool",
+    "name": "Baixar Mídia",
     "pasta": "Baixador de Video",
     "kind": "Download Tool",
     "description": "Baixa vídeos e áudios de links copiados (yt-dlp), com monitor da área de transferência, fila paralela e ícone na bandeja do sistema.",
@@ -53,7 +53,7 @@
     "native": "baixador",
     "proc": "Baixador de Video\\app.py",
     "pacote": {
-        "versao": "1.4.0",
+        "versao": "1.4.2",
         "requer": [
             "python>=3.10",
             "ffmpeg",

@@ -1,10 +1,11 @@
 // Janela principal da Central (`Yne`). tela de Inicio (cabecalho, filtros, grade, rodape, vazio,
 // boas-vindas, splash, avisos, lixeira, soltar pacote, tela cheia, atualizacao automatica).
+import { entregarVideos, temReceptor } from "./lib/soltarVideos";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { EngrenagemMetalica } from "./efeitos/EngrenagemMetalica";
 import { DetalheDoApp } from "./detalhe/DetalheDoApp";
 import { Desinstalar } from "./folhas/Desinstalar";
@@ -14,7 +15,6 @@ import { Instalar } from "./folhas/Instalar";
 import { InstalarPacotes } from "./folhas/InstalarPacotes";
 import { Limpar } from "./folhas/Limpar";
 import { Sobre } from "./folhas/Sobre";
-import { CrachaDaCentral } from "./efeitos/cracha/CrachaDaCentral";
 import { JanelaEmbutida } from "./detalhe/JanelaEmbutida";
 import { Trilho } from "./detalhe/Trilho";
 import { BoasVindas, jaViuBoasVindas } from "./inicio/BoasVindas";
@@ -37,9 +37,11 @@ import {
   raizDaCentral,
   type Projeto,
 } from "./lib/projetos";
-import { useTema } from "./lib/tema";
+import { alternarTema, useTema } from "./lib/tema";
 import { useProcessos } from "./lib/useProcessos";
 import { Aviso } from "./ui/Aviso";
+import { Paleta } from "./ui/Paleta";
+import { MenuRapido } from "./ui/MenuRapido";
 import { CursorEscolhido, FundoEscolhido } from "./ui/Tematizado";
 import { ALVOS_PADRAO } from "./efeitos/miraMotor";
 import { PopupAtualizacao } from "./ui/PopupAtualizacao";
@@ -49,6 +51,9 @@ import { ChipsGelatina } from "./ui/ChipsGelatina";
 import { Dica } from "./ui/Dica";
 import { Folha } from "./ui/Folha";
 import { Icone } from "./ui/Icones";
+
+// O cracha usa three.js (~600 KB): so carrega quando a folha Sobre abre.
+const CrachaDaCentral = lazy(() => import("./efeitos/cracha/CrachaDaCentral").then((m) => ({ default: m.CrachaDaCentral })));
 
 type FolhaAberta =
   | { kind: "sobre" }
@@ -83,9 +88,23 @@ const TITULO_FOLHA: Record<FolhaAberta["kind"], string> = {
 };
 
 export default function App() {
-  const [aviso, setAviso] = useState<{ id: number; text: string } | null>(null);
+  // Avisos empilhados (fase 2): ate 3 visiveis, o mais novo embaixo; cada um some sozinho.
+  const [avisos, setAvisos] = useState<{ id: number; text: string }[]>([]);
+  const proximoAviso = useRef(0);
   const [splash, setSplash] = useState(true);
   const [aberto, setAberto] = useState<string | null>(null);
+  const [paleta, setPaleta] = useState(false);
+  // Clique num cartao: ele cresce e os outros balancam de leve; o app abre logo depois (pedido 2026-12-08).
+  const [escolhendo, setEscolhendo] = useState<string | null>(null);
+  const abrirDaGrade = (id: string) => {
+    if (reduzir) return setAberto(id);
+    setEscolhendo(id);
+    window.setTimeout(() => {
+      setAberto(id);
+      setEscolhendo(null);
+    }, 240);
+  };
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [folha, setFolha] = useState<FolhaAberta | null>(null);
   const [filtro, setFiltro] = useState("todos");
   const [pulouBoasVindas, setPulouBoasVindas] = useState(false);
@@ -114,8 +133,11 @@ export default function App() {
   }, []);
   useCursorTexto();
 
-  const avisar = useCallback((text: string) => setAviso((a) => ({ id: (a?.id ?? 0) + 1, text })), []);
-  const fecharAviso = useCallback(() => setAviso(null), []);
+  const avisar = useCallback((text: string) => {
+    const id = ++proximoAviso.current;
+    setAvisos((l) => [...l.filter((a) => a.text !== text), { id, text }].slice(-3));
+  }, []);
+  const fecharAviso = useCallback((id: number) => setAvisos((l) => l.filter((a) => a.id !== id)), []);
   // So pacote .mrl entra (pedido do usuario): cada arquivo passa pelo preparar_pacote (pasta e .zip comum sao recusados,
   // .zip de pacote vira .mrl). O que sobrar vai para a folha de instalacao.
   const instalar = useCallback(
@@ -177,7 +199,8 @@ export default function App() {
         else if (t === "leave") setSoltando(false);
         else if (t === "drop") {
           setSoltando(false);
-          if (e.payload.paths.length) instalar(e.payload.paths);
+          const resto = entregarVideos(e.payload.paths);
+          if (resto.length) instalar(resto);
         }
       })
       .then((f) => {
@@ -203,6 +226,21 @@ export default function App() {
   // F11 e Esc
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
+      // Fase 3: Ctrl+K abre a paleta; Ctrl+1..9 abre o app daquela posicao da grade.
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaleta((p) => !p);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key)) {
+        const p = atual.current?.[Number(e.key) - 1];
+        if (p) {
+          e.preventDefault();
+          setFolha(null);
+          setAberto(p.id);
+        }
+        return;
+      }
       if (e.key === "F11") {
         e.preventDefault();
         alternarTelaCheia();
@@ -220,52 +258,95 @@ export default function App() {
 
   const ativo = (p: Projeto) => !!procs.running[p.id] || !!ativosFora[p.id];
   const projetoAberto = projetos?.find((p) => p.id === aberto);
+  // Fase 4: soltar um cartao sobre outro leva o arrastado para a posicao do alvo e grava a ordem.
+  const reordenar = (de: string, para: string) => {
+    const lista = [...(atual.current ?? [])];
+    const a = lista.findIndex((p) => p.id === de);
+    const b = lista.findIndex((p) => p.id === para);
+    if (a < 0 || b < 0 || a === b) return;
+    const [movido] = lista.splice(a, 1);
+    lista.splice(b, 0, movido);
+    salvar(lista);
+  };
   const qtdAtivos = (projetos ?? []).filter(ativo).length;
   const qtdAtivosRef = useRef(0);
   qtdAtivosRef.current = qtdAtivos;
   const visiveis = (projetos ?? []).filter((p) => filtro === "todos" || (filtro === "ativos" ? ativo(p) : p.category === filtro));
 
-  // Atualizacao da Central: ao abrir (nada rodando ainda) aplica sozinha, como o original.
-  // Depois disso pergunta no pop-up: "Atualizar" fecha tudo e reabre ja atualizada.
+  // Auto-atualizacao (pedido 2026-12-08: "qualquer alteracao nos arquivos ele atualiza").
+  // - Central nova (Central.novo.exe): aplica sozinha assim que nenhum app estiver rodando; com app
+  //   rodando, espera ele parar (o pop-up continua oferecendo "Atualizar agora").
+  // - Codigo de um app rodando mudou: reinicia so aquele app, sozinho.
+  const [centralPendente, setCentralPendente] = useState(false);
   useEffect(() => {
     let vivo = true;
-    const verificar = async (inicio: boolean) => {
+    const verificar = async () => {
       if (!vivo || atualizacaoFalhou.current || !(await atualizacaoPendente().catch(() => false))) return;
-      if (inicio) {
-        avisar("Atualizando a Central…");
-        setTimeout(
-          () =>
-            aplicarAtualizacao().catch((e) => {
-              atualizacaoFalhou.current = true;
-              avisar(String(e));
-            }),
-          600,
-        );
-      } else setAtualizacao((a) => ({ ...a, central: true }));
+      setCentralPendente(true);
+      setAtualizacao((a) => ({ ...a, central: true }));
     };
-    verificar(true);
-    const fora = listen("update-ready", () => verificar(false));
+    verificar();
+    const fora = listen("update-ready", verificar);
     return () => {
       vivo = false;
       fora.then((f) => f());
     };
-  }, [avisar]);
+  }, []);
+  // so os apps que a Central abriu fecham com ela; os ligados por fora nao seguram a atualizacao
+  const qtdDaCentral = Object.values(procs.running).filter(Boolean).length;
+  useEffect(() => {
+    if (!centralPendente || qtdDaCentral > 0 || atualizacaoFalhou.current) return;
+    avisar("Atualizando a Central…");
+    const t = setTimeout(
+      () =>
+        aplicarAtualizacao().catch((e) => {
+          atualizacaoFalhou.current = true;
+          setCentralPendente(false);
+          avisar(String(e));
+        }),
+      900,
+    );
+    return () => clearTimeout(t);
+  }, [centralPendente, qtdDaCentral, avisar]);
 
-  // codigo de um app que a Central abriu mudou -> oferece reiniciar so ele.
   const projetosRef = useRef(projetos);
   projetosRef.current = projetos;
   const rodandoRef = useRef(procs.running);
   rodandoRef.current = procs.running;
+  const reiniciando = useRef(new Set<string>());
   useEffect(() => {
+    // varias gravacoes seguidas (salvar no editor) viram um reinicio so: espera 1,5 s sem mudanca
+    const espera = new Map<string, number>();
     const fora = listen<{ path: string }>("app-changed", ({ payload }) => {
       const p = projetosRef.current?.find((x) => x.path.toLowerCase() === payload.path.toLowerCase());
       if (!p || !rodandoRef.current[p.id]) return;
-      setAtualizacao((a) => (a.apps.includes(p.id) ? a : { ...a, apps: [...a.apps, p.id] }));
+      clearTimeout(espera.get(p.id));
+      espera.set(
+        p.id,
+        window.setTimeout(async () => {
+          const acao = p.actions.find((a) => a.command && !a.window && !a.panel);
+          if (!acao || reiniciando.current.has(p.id) || !rodandoRef.current[p.id]) return;
+          reiniciando.current.add(p.id);
+          try {
+            await procs.stop(p.id, p).catch(() => {});
+            for (let i = 0; i < 40 && procs.isLive(p.id); i++) await esperar(200);
+            await procs.start(p, acao);
+            avisar(`${p.name} atualizado`);
+          } catch (e) {
+            avisar(`Não consegui reiniciar ${p.name}: ${String(e)}`);
+          } finally {
+            reiniciando.current.delete(p.id);
+          }
+        }, 1500),
+      );
     });
     return () => {
+      espera.forEach((t) => clearTimeout(t));
       fora.then((f) => f());
     };
-  }, []);
+    // procs e estavel o bastante (mesmo uso do bloco antigo); avisar e memorizado
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avisar]);
 
   async function atualizarAgora() {
     setAtualizacao((a) => ({ ...a, ocupado: true, erro: "" }));
@@ -412,7 +493,7 @@ export default function App() {
         <header className="hd">
           <div className="hd-brand">
             <button className="hd-gear" aria-label="Sobre a Central" data-tip="Sobre a Central" onClick={() => setFolha({ kind: "sobre" })}>
-              <EngrenagemMetalica />
+              <EngrenagemMetalica className={qtdAtivos > 0 ? "gira-devagar" : ""} />
             </button>
             <small>{projetos ? `${projetos.length} apps` : "Carregando…"}</small>
           </div>
@@ -499,7 +580,7 @@ export default function App() {
                   }))}
                 />
               </div>
-              <div className="sq-grid" onPointerMove={brilho}>
+              <div className={`sq-grid${escolhendo ? " balanca" : ""}`} onPointerMove={brilho}>
                 <AnimatePresence mode="popLayout">
                   {visiveis.map((p, i) => (
                     <CartaoApp
@@ -508,23 +589,30 @@ export default function App() {
                       i={i}
                       live={ativo(p)}
                       reduzir={reduzir}
-                      onAbrir={() => setAberto(p.id)}
+                      onAbrir={() => abrirDaGrade(p.id)}
+                      escolhido={escolhendo === p.id}
                       onArmar={setArrastando}
                       onSobre={setSobreLixeira}
                       onArremessar={(voltar) => desinstalarArrastado(p, voltar)}
                       onSolto={() => setFaseLixeira("espera")}
+                      onReordenar={(alvo) => reordenar(p.id, alvo)}
+                      onMenu={(x, y) => setMenu({ id: p.id, x, y })}
                     />
                   ))}
                 </AnimatePresence>
               </div>
-              {visiveis.length === 0 && <p className="none">Nenhum app aqui.</p>}
+              {visiveis.length === 0 && (
+                <p className="none">
+                  Nenhum programa neste filtro. Para ver outro, escolha "Todos" ou solte um pacote <b>.mrl</b> na janela.
+                </p>
+              )}
             </>
           )}
         </main>
 
         {projetos && projetos.length > 0 && (
           <footer className="foot">
-            <span className="foot-live">
+            <span className={`foot-live${qtdAtivos > 0 ? " on" : ""}`}>
               <i />
               <motion.b key={qtdAtivos} className="tnum" initial={{ scale: 1.05 }} animate={{ scale: 1 }} transition={mola.snappy}>
                 {qtdAtivos}
@@ -548,7 +636,9 @@ export default function App() {
 
         {folha?.kind === "sobre" && (
           <div className="cracha-lado">
-            <CrachaDaCentral />
+            <Suspense fallback={null}>
+              <CrachaDaCentral />
+            </Suspense>
           </div>
         )}
         <AnimatePresence>{(arrastando || faseLixeira) && <Lixeira key="lixeira" sobre={sobreLixeira} fase={faseLixeira ?? "espera"} />}</AnimatePresence>
@@ -608,7 +698,7 @@ export default function App() {
             >
               <div className="dropbox">
                 <span className="tile big ghost">{Icone.pkgIn}</span>
-                <h2>Solte para instalar</h2>
+                <h2>{temReceptor() ? "Solte para legendar (vídeos) ou instalar" : "Solte para instalar"}</h2>
                 <p className="muted">Só pacote .mrl (um .zip de pacote vira .mrl sozinho). Pastas não entram.</p>
               </div>
             </motion.div>
@@ -623,7 +713,55 @@ export default function App() {
           onAtualizar={() => void atualizarAgora()}
           onDepois={() => setAtualizacao({ central: false, apps: [], ocupado: false, erro: "" })}
         />
-        <AnimatePresence>{aviso && <Aviso key={aviso.id} text={aviso.text} onDone={fecharAviso} />}</AnimatePresence>
+        {menu && (() => {
+          const p = projetos?.find((q) => q.id === menu.id);
+          if (!p) return null;
+          return (
+            <MenuRapido
+              x={menu.x}
+              y={menu.y}
+              titulo={p.name}
+              onFechar={() => setMenu(null)}
+              itens={[
+                { rotulo: "Abrir", acao: () => setAberto(p.id) },
+                { rotulo: "Limpar espaço", acao: () => setFolha({ kind: "clean", ids: [p.id] }) },
+                { rotulo: "Editar", acao: () => setFolha({ kind: "edit", id: p.id }) },
+                { rotulo: "Desinstalar…", perigo: true, acao: () => setFolha({ kind: "uninstall", id: p.id }) },
+              ]}
+            />
+          );
+        })()}
+
+        {paleta && (
+          <Paleta
+            onFechar={() => setPaleta(false)}
+            itens={[
+              ...(projetos ?? []).map((p, n) => ({
+                id: `app-${p.id}`,
+                rotulo: `Abrir ${p.name}`,
+                dica: ativo(p) ? "rodando" : CATEGORIAS.find((c) => c.key === p.category)?.title.replace(/s$/, ""),
+                atalho: n < 9 ? `Ctrl ${n + 1}` : undefined,
+                acao: () => {
+                  setFolha(null);
+                  setAberto(p.id);
+                },
+              })),
+              { id: "inicio", rotulo: "Ir para o início", atalho: "Esc", acao: () => { setFolha(null); setAberto(null); } },
+              { id: "adicionar", rotulo: "Adicionar programa", dica: "pacote .mrl", acao: () => setFolha({ kind: "adicionar" }) },
+              { id: "tema", rotulo: tema === "light" ? "Mudar para o modo escuro" : "Mudar para o modo claro", acao: alternarTema },
+              { id: "tela", rotulo: "Tela cheia", atalho: "F11", acao: () => void alternarTelaCheia() },
+              { id: "sobre", rotulo: "Sobre a Central", acao: () => setFolha({ kind: "sobre" }) },
+            ]}
+          />
+        )}
+
+        <div className="toasts">
+          <AnimatePresence initial={false}>
+            {avisos.map((a) => (
+              <Aviso key={a.id} text={a.text} onDone={() => fecharAviso(a.id)} />
+            ))}
+          </AnimatePresence>
+        </div>
       </div>
     </MotionConfig>
   );

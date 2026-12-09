@@ -63,7 +63,6 @@ export function configPublica(c = {}, agora = Date.now()) {
     temChave: chaveValida(c.chave),
     steamid: c.steamid || null,
     familia: c.familia?.token ? { expira: exp, vencido: exp != null && exp < agora } : null,
-    temGemini: Boolean(process.env.GEMINI_API_KEY),
   };
 }
 

@@ -1,6 +1,6 @@
 // Motor do cursor da Central sem React: a mira (quatro cantos que seguem o mouse por molas e enquadram o
 // alvo) e as faiscas no clique. Uma fonte so para:
-// - a Central (CursorMira.tsx / FaiscaClique.tsx sao embrulhos finos deste arquivo);
+// - a Central (CursorMira.tsx e um embrulho fino deste arquivo);
 // - as paginas dos apps (iframes dentro da Central, janelas de app e paginas abertas por link), pelo
 //   `cursor-central.js` gerado de cursor-vanilla.ts (ferramentas/gerar-fios-apps.mjs) e injetado
 //   pelo Tauri em todos os frames.

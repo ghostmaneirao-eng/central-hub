@@ -1,12 +1,13 @@
 """Rodar: python -m unittest test_baixador (nao baixa nada)."""
-import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 
-import baixador as b
+os.environ["BAIXADOR_SEM_JANELA"] = "1"  # sem biblioteca, falha no terminal em vez de abrir janela
+
+import baixador as b  # noqa: E402
 
 
 class Baixador(unittest.TestCase):

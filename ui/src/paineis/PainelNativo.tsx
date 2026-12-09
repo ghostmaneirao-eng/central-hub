@@ -1,9 +1,7 @@
 // Escolhe o painel nativo de um app (`native` no central.json): limpeza, baixador, gravacao, aewhisper.
+import { Suspense } from "react";
 import type { Projeto } from "../lib/projetos";
-import { PainelAeWhisper } from "./aewhisper/PainelAeWhisper";
-import { PainelBaixador } from "./baixador/PainelBaixador";
-import { PainelGravacao } from "./gravacao/PainelGravacao";
-import { PainelLimpeza } from "./limpeza/PainelLimpeza";
+import { PainelAeWhisper, PainelBaixador, PainelGravacao, PainelLimpeza } from "./carregarSobDemanda";
 
 export interface PropsPainelNativo {
   projeto: Projeto;
@@ -14,7 +12,15 @@ export interface PropsPainelNativo {
   parar: () => Promise<void>;
 }
 
-export function PainelNativo({ projeto, rodando, iniciar, parar }: PropsPainelNativo) {
+export function PainelNativo(props: PropsPainelNativo) {
+  return (
+    <Suspense fallback={null}>
+      <Escolher {...props} />
+    </Suspense>
+  );
+}
+
+function Escolher({ projeto, rodando, iniciar, parar }: PropsPainelNativo) {
   switch (projeto.native) {
     case "gravacao":
       return <PainelGravacao running={rodando} onStart={iniciar} onStop={() => void parar()} />;

@@ -1,9 +1,9 @@
 {
   "id": "gerenciador-steam",
-  "name": "Gerenciador Steam",
+  "name": "Biblioteca Steam",
   "pasta": "Gerenciador Steam",
-  "kind": "Biblioteca, conquistas e cartas",
-  "description": "A sua Steam num painel só: todos os jogos (os da Família Steam também, com o token da sessão), roleta para sortear o próximo jogo com os filtros que você escolher, conquistas de cada jogo e quantas faltam, cartas colecionáveis que você tem e as que faltam, guias da comunidade traduzidos para o português e um checklist de progresso por jogo. A chave da Steam fica só neste PC.",
+  "kind": "Roleta da biblioteca",
+  "description": "Roleta com a sua biblioteca completa da Steam: sorteia o próximo jogo entre todos, com filtros simples (meus ou da Família, instalado, já jogado). A chave da Steam fica só neste PC.",
   "category": "ferramenta",
   "port": 47855,
   "parar": "/api/admin/shutdown",
@@ -16,20 +16,19 @@
   "targets": ["*.tmp", "*.log"],
   "spec": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
   "optional": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
-  "keep": ["Node.js (compartilhado)", "dados/ (sua chave da Steam, checklists e guias traduzidos)"],
+  "keep": ["Node.js (compartilhado)", "dados/ (sua chave da Steam e a lista de jogos)"],
   "pacote": {
-    "versao": "1.1.0",
+    "versao": "2.0.1",
     "requer": ["node>=20"],
     "instalar": [],
     "ignorar": ["test", "dados"],
     "privado": ["dados"],
     "necessidades": [
       "Node.js 20 ou mais novo: roda o servidor (sem bibliotecas extras)",
-      "Chave da Web API da Steam (grátis, steamcommunity.com/dev/apikey), digitada no app",
-      "Perfil da Steam com Detalhes dos jogos e Inventário públicos",
+      "Steam instalada neste PC (a lista sai dos arquivos dela)",
+      "Opcional: chave da Web API da Steam (steamcommunity.com/dev/apikey), para a lista oficial",
       "Opcional: token da sessão da Steam para a Família Steam (vence em cerca de 1 dia)",
-      "Opcional: GEMINI_API_KEY (grátis) para traduzir os guias",
-      "Internet"
+      "Internet: para as capas"
     ]
   }
 }

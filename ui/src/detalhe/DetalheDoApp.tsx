@@ -31,9 +31,9 @@ import { NomeAnimado } from "../ui/Tematizado";
 import { FundoDasConfigs, FundoDoPrograma } from "../efeitos/FundoDoPrograma";
 import { transicaoDeTela, useTemaVisual } from "../lib/temaVisual";
 import { Terminal } from "../ui/Terminal";
-import { EsqueletoApp } from "./EsqueletoApp";
 import { Configuracoes, useConfigsDoApp } from "./Configuracoes";
 import { LogDoServidor } from "./LogDoServidor";
+import { Apresentacao, temApresentacao } from "./apresentacao/Apresentacao";
 
 const PERMISSOES_IFRAME = "display-capture; clipboard-read; clipboard-write; fullscreen; autoplay; microphone; camera";
 const TIPOS: Record<string, string> = { ferramenta: "Ferramenta", jogo: "Jogo", servidor: "Servidor" };
@@ -56,6 +56,10 @@ type Fase = "idle" | "starting" | "ready" | "error";
 
 export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onUninstall, onEmbed }: Props) {
   const [aba, setAba] = useState("app");
+  // Proposta A (2026-12-08): Detalhes deixou de ser aba; abre num painel por cima do lado direito.
+  const [detalhes, setDetalhes] = useState(false);
+  const [guia, setGuia] = useState(false);
+  const fecharGuia = useCallback(() => setGuia(false), []);
   const tela = transicaoDeTela(useTemaVisual().tema.transicao);
   const configs = useConfigsDoApp(p.path);
   const [erro, setErro] = useState("");
@@ -239,17 +243,26 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
             Ligando… pode levar até 1 minuto
           </span>
         )}
+        {!!configs?.length && (
         <Abas
           id="page"
           value={aba}
           onChange={setAba}
           items={[
             { key: "app", label: "App" },
-            { key: "detalhes", label: "Detalhes" },
             ...(configs?.length ? [{ key: "config", label: "Configurações" }] : []),
           ]}
         />
+        )}
         <span className="grow" />
+        {temApresentacao(p.id) && (
+          <Botao variant="ghost" size="sm" aria-pressed={guia} className={guia ? "on" : ""} onClick={() => setGuia((g) => !g)}>
+            Como funciona
+          </Botao>
+        )}
+        <Botao variant="ghost" size="sm" aria-pressed={detalhes} className={detalhes ? "on" : ""} onClick={() => setDetalhes((d) => !d)}>
+          Detalhes
+        </Botao>
         {paginaPronta && (
           <button className="icon-btn" title="Tela cheia" aria-label="Tela cheia" onClick={() => telaCheia(true)}>
             {Icone.full}
@@ -360,9 +373,8 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
           )}
           <AnimatePresence mode="wait">
             {!soServidor && url && fase === "starting" && (
-              <motion.div key="s" style={{ position: "absolute", inset: 0 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <EsqueletoApp nome={p.name} glyph={p.glyph} hue={p.hue} />
-              </motion.div>
+              // Sem tela de icone (pedido 2026-12-08): so uma linha de progresso fina no topo do palco.
+              <motion.div key="s" className="stage-carregando" role="status" aria-label={`Abrindo ${p.name}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
             )}
             {!soServidor && url && fase === "error" && (
               <motion.div key="e" className="stage-msg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -375,11 +387,13 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
             )}
             {!soServidor && !nativo && (!url || fase === "idle") && (
               <motion.div key="l" className="stage-msg launch" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <span className="launch-ico">
-                  <IconeDoApp glyph={p.glyph} size={64} stroke={1.25} />
-                </span>
                 <h2>{p.name}</h2>
                 {p.description && <p>{p.description}</p>}
+                {temApresentacao(p.id) && (
+                  <button className="launch-guia" onClick={() => setGuia(true)}>
+                    Ver como funciona, passo a passo →
+                  </button>
+                )}
                 <div className="launch-actions">
                   {p.actions.map((a, i) => (
                     <Botao key={a.label} variant={i === 0 ? "primary" : "secondary"} size="lg" loading={ocupado && i === 0} disabled={ocupado} onClick={() => executar(a)}>
@@ -394,8 +408,22 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
           </AnimatePresence>
         </motion.div>
 
-        {aba === "detalhes" && (
-          <motion.div className="ws-detail" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE_PAGINA }}>
+        <AnimatePresence>
+        {detalhes && (
+          <motion.aside
+            key="painel"
+            className="ws-painel"
+            aria-label={`Detalhes de ${p.name}`}
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0, transition: { type: "spring", duration: 0.45, bounce: 0.15 } }}
+            exit={{ opacity: 0, x: 24, transition: { duration: 0.18, ease: EASE_PAGINA } }}
+          >
+            <div className="ws-painel-topo">
+              <b>Detalhes</b>
+              <button className="icon-btn" aria-label="Fechar detalhes" onClick={() => setDetalhes(false)}>
+                {Icone.x}
+              </button>
+            </div>
             <div className="squares">
               <div className="stat">
                 <small>Tamanho</small>
@@ -439,6 +467,7 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
                 </motion.button>
               ))}
             </div>
+            {(avancado || p.keep.length > 0) && (
             <CartaoHolofote className="box" spotlightColor="rgba(255,255,255,.08)" intensity={0.06} spotlightSize={200}>
               <dl className="kv">
                 {avancado && (
@@ -484,8 +513,17 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
                 )}
               </dl>
             </CartaoHolofote>
-          </motion.div>
+            )}
+            <div className="ws-painel-acoes">
+              <small>Ações</small>
+              <button onClick={() => abrirPasta(p.path)}>{Icone.folder}Abrir pasta</button>
+              <button onClick={onClean}>{Icone.broom}Liberar espaço</button>
+              {avancado && <button onClick={onEdit}>{Icone.pencil}Editar</button>}
+              <button className="perigo" onClick={onUninstall}>{Icone.trash}Desinstalar…</button>
+            </div>
+          </motion.aside>
         )}
+        </AnimatePresence>
         {aba === "config" && <FundoDasConfigs />}
         {aba === "config" && configs && configs.length > 0 && (
           <Configuracoes
@@ -504,6 +542,7 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
             }
           />
         )}
+        <AnimatePresence>{guia && <Apresentacao key="guia" id={p.id} nome={p.name} kind={p.kind} onFechar={fecharGuia} />}</AnimatePresence>
       </div>
 
       {temPorta && !soServidor && (

@@ -71,7 +71,7 @@ const classeNota =(n) => (n >= 70 ? 'alta' : n >= 45 ? 'media' : 'baixa');
 // ---------- nome surgindo ----------
 function nomeSurgindo() {
   const alvo = $('nome');
-  [...'Buscador de Vagas'].forEach((c, i) => alvo.append(el('span', { class: 'letra', style: `--i:${i}` }, c === ' ' ? ' ' : c)));
+  [...'Radar de Vagas'].forEach((c, i) => alvo.append(el('span', { class: 'letra', style: `--i:${i}` }, c === ' ' ? ' ' : c)));
 }
 
 // ---------- filtros ----------

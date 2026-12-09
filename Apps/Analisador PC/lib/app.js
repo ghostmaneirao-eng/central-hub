@@ -30,14 +30,14 @@ const json = (res, status, obj) => {
   res.end(JSON.stringify(obj));
 };
 
-function lerBinario(req, max) {
+function lerBinario(req, max, grandeDemais = `Modelo grande demais (máximo ${Math.round(max / 1048576)} MB).`) {
   return new Promise((resolve, reject) => {
     let n = 0;
     const partes = [];
     req.on('data', (c) => {
       n += c.length;
       if (n > max) {
-        reject(new Error(`Modelo grande demais (máximo ${Math.round(max / 1048576)} MB).`));
+        reject(new Error(grandeDemais));
         req.destroy();
       } else partes.push(c);
     });
@@ -46,26 +46,14 @@ function lerBinario(req, max) {
   });
 }
 
-function lerCorpo(req, max = 64 * 1024) {
-  return new Promise((resolve, reject) => {
-    let n = 0;
-    const partes = [];
-    req.on('data', (c) => {
-      n += c.length;
-      if (n > max) {
-        reject(new Error('Pedido grande demais.'));
-        req.destroy();
-      } else partes.push(c);
-    });
-    req.on('end', () => {
-      try {
-        resolve(partes.length ? JSON.parse(Buffer.concat(partes).toString('utf8')) : {});
-      } catch {
-        resolve({});
-      }
-    });
-    req.on('error', reject);
-  });
+// JSON do pedido; vazio ou invalido vira {} (as rotas validam campo a campo).
+async function lerCorpo(req, max = 64 * 1024) {
+  const bruto = await lerBinario(req, max, 'Pedido grande demais.');
+  try {
+    return bruto.length ? JSON.parse(bruto.toString('utf8')) : {};
+  } catch {
+    return {};
+  }
 }
 
 /** POST so de quem esta neste PC: a Central (sem Origin) ou a propria pagina (mesma origem + X-APC). */

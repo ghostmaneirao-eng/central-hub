@@ -38,32 +38,60 @@ const app = (id: string, name: string, glyph: string, category: string, hue: num
 });
 
 const projetos = [
-  { ...app("aewhisper", "AeWhisper", "🎙️", "servidor", 22, 5000), native: "aewhisper" },
-  { ...app("baixador", "Download Media Tool", "⬇️", "ferramenta", 200), native: "baixador" },
-  { ...app("faixas", "Discord Faixas OBS", "🎧", "ferramenta", 235, 47835), native: "gravacao" },
-  { ...app("limpeza", "Limpeza PC", "🧹", "ferramenta", 140), native: "limpeza" },
-  app("remote", "Controle Remoto", "📱", "ferramenta", 280),
+  { ...app("aewhisper", "Transcritor", "🎙️", "servidor", 22, 5000), native: "aewhisper" },
+  { ...app("baixador", "Baixar Mídia", "⬇️", "ferramenta", 200), native: "baixador" },
+  { ...app("faixas", "Gravador de Chamadas", "🎧", "ferramenta", 235, 47835), native: "gravacao" },
+  { ...app("limpeza", "Otimizador", "🧹", "ferramenta", 140), native: "limpeza" },
+  app("remote", "Controle pelo Celular", "📱", "ferramenta", 280),
 ];
 
 /** Servidores locais dos apps (`local_http`): AeWhisper na 5000. */
-function servidorSimulado({ port, method, path }: { port: number; method: string; path: string }) {
+import exemploLegendas from "./exemploLegendas.json";
+
+function servidorSimulado({ port, method, path, body }: { port: number; method: string; path: string; body?: string | null }) {
   const ok = (o: unknown) => ({ status: 200, body: JSON.stringify(o) });
+  // Transcritor: legenda de video (fase 4). O video nao existe aqui: a previa usa o relogio proprio.
+  if (port === 5000 && path === "/legendas/efeitos")
+    return ok(Object.entries(exemploLegendas).map(([id]) => ({ id, nome: id, fabrica: true })));
+  if (port === 5000 && method === "POST" && path === "/legendas/video") return ok({ job_id: "lv1", status: "queued" });
+  if (port === 5000 && path === "/legendas/fila" && method === "GET")
+    return ok({
+      itens: [
+        { id: "lv1", nome: "entrevista corte 01", status: "done", efeito: "pop", criado: 1, duracao: 42, editado: true },
+        { id: "lv2", nome: "bastidores gravação", status: "running", etapa: "transcrevendo", efeito: "pop", criado: 2 },
+        { id: "lv3", nome: "dica rápida 03", status: "queued", efeito: "pop", criado: 3 },
+        { id: "lv4", nome: "arquivo corrompido", status: "error", error: "ffprobe: Invalid data found when processing input", criado: 4 },
+      ],
+    });
+  if (port === 5000 && path === "/legendas/fila" && method === "POST") return ok({ criados: ["lv5"], recusados: [] });
+  if (port === 5000 && path.startsWith("/legendas/video/") && path.endsWith("/edicao")) return ok(method === "GET" ? {} : { ok: true });
+  if (port === 5000 && path.startsWith("/legendas/video/") && method === "DELETE") return ok({ ok: true });
+  if (port === 5000 && path === "/jobs/lv1")
+    return ok({ status: "done", result: { video: { width: 1080, height: 1920, fps: 30, duration: 6 }, legendas: exemploLegendas.pop, colors: { texto: "#FFFFFF", destaque: "#64D2FF", contorno: "#000000", alternativas: ["#FF375F", "#32D74B", "#FFD60A"], fundo: "#2A2F36", paleta: ["#2A2F36"] }, transcription: { segments: [{ words: exemploLegendas.pop.words.map((w) => ({ word: w.word, start: w.start, end: w.end, emphasis: w.emphasized ? 1 : 0 })) }] } } });
+  if (port === 5000 && method === "POST" && path === "/legendas") {
+    const pedido = JSON.parse(body || "{}") as { effect?: string; words?: { word: string; emphasis?: number }[]; colors?: { destaque: string } };
+    const base = exemploLegendas[(pedido.effect ?? "pop") as keyof typeof exemploLegendas] ?? exemploLegendas.pop;
+    // simula a correcao: troca o texto e o destaque das palavras na mesma posicao
+    const ws = pedido.words;
+    const comCor = pedido.colors ? { ...base, words: base.words.map((w) => ({ ...w, highlight_color: w.highlight_color && pedido.colors!.destaque })) } : base;
+    return ok(ws ? { ...comCor, words: comCor.words.slice(0, ws.length).map((w, i) => ({ ...w, word: ws[i].word, emphasized: (ws[i].emphasis ?? 0) >= 0.6 })) } : comCor);
+  }
   if (port === 5000 && method === "GET") {
     if (path === "/health")
       return ok({ model_loaded: true, server_version: "2.4.0", model_size: "large-v3", compute_type: "float16", device: "cuda", gpu_name: "RTX 3060", vram_total_gb: 12, vram_free_gb: 7.4, jobs_running: 1, jobs_queued: 1, queue_paused: false, requests_served: 128, requests_failed: 2, uptime_seconds: 5400 });
     if (path === "/jobs")
       return ok({
         jobs: [
-          { job_id: "a1", status: "done", comp_name: "Entrevista 01", review_status: "delivered", review: { total: 42, claude_changed: 5 }, duration_seconds: 38 },
-          { job_id: "b2", status: "review", comp_name: "Entrevista 02", review: { total: 30, claude_changed: 3 } },
+          { job_id: "a1", status: "done", comp_name: "Entrevista 01", delivered: true, duration_seconds: 38 },
+          { job_id: "b2", status: "review", comp_name: "Entrevista 02" },
           { job_id: "c3", status: "running", filename: "clipe.wav", transcription_level: "palavra", etapa: "alinhando" },
         ],
       });
     if (path === "/claude/status") return ok({ has_key: true, model: "claude-sonnet-5-5" });
     if (path === "/learn") return ok({ enabled: true, rules: [{ de: "cloud", para: "Claude", antes: "o", depois: "ajuda", ativa: true, vezes: 4 }] });
     if (path === "/bridge/status") return ok({ after_online: false });
-    if (path.endsWith("/review"))
-      return ok({ comp_name: "Entrevista 02", total: 2, claude: { ok: true }, claude_changed: 1, captions: [{ id: "1", start: 1.2, original: "o cloud ajuda", claude: "o Claude ajuda", final: "o Claude ajuda" }, { id: "2", start: 4.8, original: "bom dia", claude: "bom dia", final: "bom dia" }] });
+    if (path === "/jobs/b2")
+      return ok({ status: "review", comp_name: "Entrevista 02", result: { segments: [{ start: 1.2, end: 2.4, text: "o cloud ajuda" }, { start: 4.8, end: 5.6, text: "bom dia" }] } });
   }
   if (port === 47835 && method === "GET") {
     if (path === "/api/estado")
@@ -238,7 +266,7 @@ export function ligarSimulado() {
         case "inst_info":
           return {
             ehCentral: !new URLSearchParams(location.search).has("app"),
-            nome: new URLSearchParams(location.search).has("app") ? "Download Media Tool" : "Central",
+            nome: new URLSearchParams(location.search).has("app") ? "Baixar Mídia" : "Central",
             versao: "1.8.11",
             existente: (new URLSearchParams(location.search).get("existente") as string) || null,
             versaoInstalada: "1.8.6",
@@ -259,6 +287,8 @@ export function ligarSimulado() {
           return null;
         case "des_info":
           return { versao: "1.8.11", raiz: RAIZ, tamanhoMb: 812, apps: projetos.map((p) => p.name), auto: null };
+        case "plugin:dialog|open":
+          return "C:\Videos\exemplo vertical.mp4";
         case "local_http":
           return servidorSimulado(args as { port: number; method: string; path: string });
         default:

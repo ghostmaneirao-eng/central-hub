@@ -1,6 +1,6 @@
 {
   "id": "limpeza",
-  "name": "Limpeza PC",
+  "name": "Otimizador",
   "pasta": "Limpeza PC",
   "kind": "Manutenção do Windows",
   "description": "Limpeza do Windows: temporários, caches de navegadores, logs e atualizações antigas, com a análise de armazenamento que mostra o que ocupa o disco.",
@@ -43,7 +43,7 @@
   ],
   "native": "limpeza",
   "pacote": {
-    "versao": "1.7.0",
+    "versao": "1.7.1",
     "requer": [],
     "instalar": [],
     "ignorar": [

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EASE_PAGINA, progresso } from "../../lib/movimento";
 import { Abas } from "../../ui/Abas";
+import { FilaLegendas } from "../legendas/FilaLegendas";
 import { Botao } from "../../ui/Botao";
 import { Contador } from "../../ui/Contador";
 import { Icone } from "../../ui/Icones";
@@ -33,8 +34,7 @@ interface Job {
   status: string;
   comp_name?: string;
   filename?: string;
-  review_status?: string;
-  review?: { total: number; claude_changed: number };
+  delivered?: boolean;
   transcription_level?: string;
   duration_seconds?: number;
   error?: string;
@@ -101,7 +101,7 @@ function ligadoHa(s: number) {
 const iconeDoJob = (s: string) => (s === "running" ? <span className="spin">{Icone.gear}</span> : s === "done" ? Icone.check : s === "error" ? Icone.warn : Icone.clock);
 
 export function PainelAeWhisper({ hue, onStart }: { hue: number; onStart: () => void }) {
-  const [aba, setAba] = useState("visao");
+  const [aba, setAba] = useState("legendar");
   const [saude, setSaude] = useState<Saude | "offline" | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [regras, setRegras] = useState<Regra[] | null>(null);
@@ -212,6 +212,7 @@ export function PainelAeWhisper({ hue, onStart }: { hue: number; onStart: () => 
           value={aba}
           onChange={setAba}
           items={[
+            { key: "legendar", label: "Legendar vídeo" },
             { key: "visao", label: "Visão", live: s.jobs_running > 0 },
             { key: "fila", label: "Fila", badge: s.jobs_queued + s.jobs_running + jobs.filter((j) => j.status === "review").length },
             { key: "camadas", label: "Camadas" },
@@ -222,6 +223,7 @@ export function PainelAeWhisper({ hue, onStart }: { hue: number; onStart: () => 
       {erro && <p className="err">{erro}</p>}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={aba} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: EASE_PAGINA } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+          {aba === "legendar" && <FilaLegendas />}
           {aba === "visao" && (
             <div className="squares">
               <div className="stat">
@@ -352,9 +354,8 @@ export function PainelAeWhisper({ hue, onStart }: { hue: number; onStart: () => 
                     <div className="grow">
                       <b>{j.comp_name || j.filename || j.job_id}</b>
                       <small>
-                        {j.review_status === "delivered" ? "enviado ao After" : (ESTADO_DO_JOB[j.status] ?? j.status)}
-                        {j.review ? ` · ${j.review.total} legendas · Claude mudou ${j.review.claude_changed}` : ""}
-                        {!j.review && j.transcription_level ? ` · ${j.transcription_level}` : ""}
+                        {j.delivered ? "enviado ao After" : (ESTADO_DO_JOB[j.status] ?? j.status)}
+                        {j.transcription_level ? ` · ${j.transcription_level}` : ""}
                         {j.duration_seconds ? ` · ${j.duration_seconds.toFixed(0)} s` : ""}
                         {j.error ? ` · ${j.error}` : ""}
                       </small>

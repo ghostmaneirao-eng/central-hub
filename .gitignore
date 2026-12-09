@@ -16,3 +16,6 @@
 /Logs/
 # curriculo pessoal: nao vai para o repositorio
 /Apps/Buscador de Vagas/curriculo-web/
+# dados do usuario do AeWhisper/Transcritor: nao vao para o repositorio
+/Apps/AeWhisper/server/learned_corrections.json
+/Apps/AeWhisper/server/legendas/presets_usuario/

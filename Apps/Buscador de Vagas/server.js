@@ -17,7 +17,7 @@ function abrir() {
 const server = http.createServer(createApp({ root, port, log, armazem: createArmazem(path.join(root, 'dados')), encerrar: () => server.close(() => process.exit(0)) }));
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
-    log(`A porta ${port} já está em uso: o Buscador de Vagas provavelmente já está aberto em ${url}`, 'warn');
+    log(`A porta ${port} já está em uso: o Radar de Vagas provavelmente já está aberto em ${url}`, 'warn');
     if (process.argv.includes('--open')) abrir();
     setTimeout(() => process.exit(1), 300);
   } else log('Erro no servidor: ' + e.message, 'error');

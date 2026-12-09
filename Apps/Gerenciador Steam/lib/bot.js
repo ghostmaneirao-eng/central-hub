@@ -2,13 +2,11 @@
 // - Biblioteca: arquivos do cliente Steam deste PC. appcache/librarycache tem uma pasta por app da biblioteca
 //   (inclui a Familia Steam); userdata/<conta>/config/localconfig.vdf tem horas e ultima vez jogada;
 //   appcache/appinfo.vdf (binario) da nome e tipo (jogo, DLC, ferramenta). So leitura.
-// - Conquistas: XML publico do perfil (/stats/<appid>/?tab=achievements&xml=1). Vem em ingles.
-// - Guias: pagina publica de guias do jogo (/app/<appid>/guides/).
 // Limite: sem a API nao da para separar "meu" de "da Familia"; com o token da Familia da.
 import fs from 'node:fs';
 import path from 'node:path';
 import { lerVdf } from './local.js';
-import { ErroSteam, juntarConquistas, textoDeHtml } from './steam.js';
+import { ErroSteam } from './steam.js';
 
 const BASE_ID = 76561197960265728n;
 export const contaDe = (steamid) => String(BigInt(steamid) - BASE_ID);
@@ -110,94 +108,4 @@ export async function bibliotecaLocal({ pasta, steamid }) {
   const appinfo = lerAppinfo(await ler('appcache', 'appinfo.vdf'));
   const tempos = tempoDeJogo(await ler('userdata', contaDe(steamid), 'config', 'localconfig.vdf').then(String).catch(() => ''));
   return montarBibliotecaLocal({ ids, appinfo, tempos });
-}
-
-const cdata = (s, tag) => {
-  const m = new RegExp(`<${tag}>(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([^<]*))</${tag}>`).exec(s);
-  return m ? (m[1] ?? m[2] ?? '').trim() : '';
-};
-
-/** Funcao pura: XML publico de conquistas -> mesmo formato do juntarConquistas (raridade a parte). */
-export function lerXmlConquistas(xml, global = null) {
-  const s = String(xml);
-  if (/<privacyState>\s*(private|friendsonly)/i.test(s) || /<error>/i.test(s)) {
-    const erro = cdata(s, 'error');
-    if (/private|privad/i.test(erro) || /<privacyState>\s*(private|friendsonly)/i.test(s)) throw new ErroSteam('Perfil ou detalhes dos jogos privados: a Steam não mostra as conquistas.', 403);
-  }
-  const lista = [];
-  for (const m of s.matchAll(/<achievement closed="(\d)">([\s\S]*?)<\/achievement>/g)) {
-    const a = m[2];
-    lista.push({ name: cdata(a, 'apiname') || cdata(a, 'name'), displayName: cdata(a, 'name'), description: cdata(a, 'description'), icon: cdata(a, 'iconClosed'), icongray: cdata(a, 'iconOpen'), feita: m[1] === '1', quando: Number(cdata(a, 'unlockTimestamp')) || 0 });
-  }
-  const esquema = { game: { gameName: cdata(s, 'gameName'), availableGameStats: { achievements: lista } } };
-  const meu = { playerstats: { success: true, achievements: lista.map((a) => ({ apiname: a.name, achieved: a.feita ? 1 : 0, unlocktime: a.quando })) } };
-  return juntarConquistas(esquema, meu, global);
-}
-
-const PARAMS_XML = '?tab=achievements&xml=1&l=brazilian';
-
-export async function conquistasPublicas({ steamid, appid, fetchImpl = fetch }) {
-  let u = `https://steamcommunity.com/profiles/${steamid}/stats/${appid}/${PARAMS_XML}`;
-  let r;
-  // jogos antigos redirecionam para /stats/<NomeDoJogo> e perdem o ?xml=1: segue e repoe os parametros
-  for (let i = 0; i < 3; i++) {
-    try {
-      r = await fetchImpl(u, { signal: AbortSignal.timeout(20000), redirect: 'manual' });
-    } catch {
-      throw new ErroSteam('Sem resposta da comunidade Steam (conquistas).', 503);
-    }
-    if (r.status < 300 || r.status >= 400) break;
-    const destino = new URL(r.headers.get('location') || '', u);
-    if (/\/login/i.test(destino.pathname)) throw new ErroSteam('A Steam pediu login para ver as conquistas: deixe "Detalhes dos jogos" como Público.', 403);
-    if (destino.hostname !== 'steamcommunity.com') throw new ErroSteam('A Steam mandou para um endereço inesperado (conquistas).', 502);
-    u = `${destino.origin}${destino.pathname.replace(/\/?$/, '/')}${PARAMS_XML}`;
-  }
-  if (r.status === 429) throw new ErroSteam('A Steam pediu para ir mais devagar (conquistas). Tente daqui a pouco.', 429);
-  if (r.status >= 300 && r.status < 400) return { jogo: '', total: 0, feitas: 0, itens: [] };
-  const texto = r.ok ? await r.text() : '';
-  if (!texto.includes('<playerstats')) return { jogo: '', total: 0, feitas: 0, itens: [] }; // jogo sem conquistas
-  const global = await fetchImpl(`https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=${appid}`, { signal: AbortSignal.timeout(20000) })
-    .then((x) => (x.ok ? x.json() : null))
-    .catch(() => null);
-  return lerXmlConquistas(texto, global);
-}
-
-/** Funcao pura: lista da pagina publica de guias. */
-export function lerListaDeGuias(html) {
-  const s = String(html);
-  const vistos = new Set();
-  const guias = [];
-  for (const parte of s.split('workshopItemCollectionContainer').slice(1)) {
-    const id = /filedetails\/\?id=(\d+)/.exec(parte)?.[1];
-    if (!id || vistos.has(id)) continue;
-    vistos.add(id);
-    const imagem = /class="workshopItemPreviewImage[^"]*" src="([^"]+)"/.exec(parte)?.[1] || null;
-    guias.push({
-      id,
-      titulo: textoDeHtml(/<div class="workshopItemTitle">([\s\S]*?)<\/div>/.exec(parte)?.[1] || '') || '(sem título)',
-      resumo: textoDeHtml(/<div class="workshopItemShortDesc">([\s\S]*?)<\/div>/.exec(parte)?.[1] || ''),
-      imagem,
-      votos: null,
-      nota: null,
-      atualizado: 0,
-      link: `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`,
-    });
-  }
-  return guias;
-}
-
-export async function guiasPublicos({ appid, busca = '', fetchImpl = fetch }) {
-  const u = new URL(`https://steamcommunity.com/app/${appid}/guides/`);
-  u.searchParams.set('searchText', busca);
-  u.searchParams.set('browsefilter', busca ? 'textsearch' : 'toprated');
-  u.searchParams.set('browsesort', busca ? 'textsearch' : 'toprated');
-  u.searchParams.set('requiredtags[]', '-1');
-  let r;
-  try {
-    r = await fetchImpl(u, { signal: AbortSignal.timeout(20000) });
-  } catch {
-    throw new ErroSteam('Sem resposta da comunidade Steam (guias).', 503);
-  }
-  if (!r.ok) throw new ErroSteam(`A comunidade Steam respondeu ${r.status} (guias).`, r.status);
-  return lerListaDeGuias(await r.text());
 }

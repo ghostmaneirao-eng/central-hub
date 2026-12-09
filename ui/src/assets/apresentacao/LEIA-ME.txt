@@ -1,0 +1,3 @@
+Prints e videos da apresentacao de cada programa.
+Crie uma pasta com o id do programa (ex.: aewhisper) e coloque .png/.jpg/.webp/.mp4/.webm.
+O nome do arquivo vira a legenda (01-fila-de-videos.png -> "fila de videos").

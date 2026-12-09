@@ -22,7 +22,7 @@ const WS_POR_IP = 12;
 const log = createLogger(path.join(root, 'logs'));
 const config = loadConfig(root);
 const ice = iceServers(config);
-log(`Compartilhar Tela ${VERSAO} iniciando. Config: ${JSON.stringify(mascarar({ port: config.port, maxViewers: config.maxViewers, uploadKbps: config.uploadKbps, turn: config.turn, tunnel: config.tunnel }))}`);
+log(`Transmitir Tela ${VERSAO} iniciando. Config: ${JSON.stringify(mascarar({ port: config.port, maxViewers: config.maxViewers, uploadKbps: config.uploadKbps, turn: config.turn, tunnel: config.tunnel }))}`);
 
 const signaling = createSignaling({ log, maxViewers: config.maxViewers, maxRooms: config.maxRooms, uploadKbps: config.uploadKbps, hostKey: config.hostKey, ice });
 const tunnel = createTunnel({
@@ -93,7 +93,7 @@ server.on('upgrade', (req, socket, head) => {
 
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
-    log(`A porta ${config.port} já está em uso: o Compartilhar Tela provavelmente já está aberto. Abra http://127.0.0.1:${config.port}/host`, 'error');
+    log(`A porta ${config.port} já está em uso: o Transmitir Tela provavelmente já está aberto. Abra http://127.0.0.1:${config.port}/host`, 'error');
     if (process.argv.includes('--open')) abrirJanela(`http://127.0.0.1:${config.port}/host`, { root, log });
     setTimeout(() => process.exit(1), 300);
   } else {

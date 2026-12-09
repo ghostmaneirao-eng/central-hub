@@ -523,7 +523,7 @@ async function aoVivo() {
 
 function nomeSurgindo() {
   const alvo = $('nome');
-  [...'Analisador PC'].forEach((c, i) => alvo.append(el('span', { class: 'letra', style: `--i:${i}` }, c === ' ' ? ' ' : c)));
+  [...'Monitor do PC'].forEach((c, i) => alvo.append(el('span', { class: 'letra', style: `--i:${i}` }, c === ' ' ? ' ' : c)));
 }
 
 nomeSurgindo();

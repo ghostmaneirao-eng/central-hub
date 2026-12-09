@@ -20,12 +20,13 @@ export function Aviso({ text, onDone }: { text: string; onDone: () => void }) {
 
   return (
     <motion.div
+      layout
       className="toast"
       role="status"
       aria-live="polite"
-      initial={{ opacity: 0, y: 12, x: "-50%" }}
-      animate={{ opacity: 1, y: 0, x: "-50%", transition: mola.snappy }}
-      exit={{ opacity: 0, y: 12, x: "-50%", transition: mola.snappy }}
+      initial={{ opacity: 0, y: 12, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1, transition: mola.snappy }}
+      exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }}
       onMouseEnter={() => setPausado(true)}
       onMouseLeave={() => setPausado(false)}
     >

@@ -1,4 +1,4 @@
-// Gerenciador Steam — servidor (1.1.0). node server.js [--open]   (porta 47855 ou PORT)
+// Gerenciador Steam — servidor (2.0.0). node server.js [--open]   (porta 47855 ou PORT)
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +26,7 @@ const app = createApp({
 const server = http.createServer(app);
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
-    log(`A porta ${port} já está em uso: o Gerenciador Steam provavelmente já está aberto em ${url}`, 'warn');
+    log(`A porta ${port} já está em uso: o Biblioteca Steam provavelmente já está aberto em ${url}`, 'warn');
     if (process.argv.includes('--open')) abrir();
     setTimeout(() => process.exit(1), 300);
   } else log('Erro no servidor: ' + e.message, 'error');

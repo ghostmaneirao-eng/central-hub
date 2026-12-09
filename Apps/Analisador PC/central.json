@@ -1,6 +1,6 @@
 {
   "id": "analisador-pc",
-  "name": "Analisador PC",
+  "name": "Monitor do PC",
   "pasta": "Analisador PC",
   "kind": "Peças, gargalo e upgrades",
   "description": "Detecta as peças do PC (processador, placa-mãe, memória, placa de vídeo, discos, fonte e monitores), mostra uso e temperatura em gráficos ao vivo, roda testes leves, aponta o gargalo e explica cada peça em português simples. Monta os upgrades com prioridade, compatibilidade e preços de lojas brasileiras (link e data de cada preço) dentro do seu orçamento, e a config ideal para o seu uso. Tem o PC em 3D no seu setup (mesa e monitores): desmonte, monte passo a passo, veja o upgrade no lugar e troque qualquer peça por um modelo .glb seu. Não compra nada.",
@@ -18,7 +18,7 @@
   "optional": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
   "keep": ["Node.js (compartilhado)", "dados/ (seu perfil e os preços atualizados)"],
   "pacote": {
-    "versao": "1.2.0",
+    "versao": "1.2.2",
     "requer": ["node>=20"],
     "instalar": [],
     "ignorar": ["test", "tools", "dados"],

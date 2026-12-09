@@ -1,6 +1,6 @@
 {
     "id":  "faixas",
-    "name":  "Discord Faixas OBS",
+    "name":  "Gravador de Chamadas",
     "glyph":  "🎧",
     "hue":  235,
     "category":  "ferramenta",
@@ -38,6 +38,6 @@
                                   "node\u003e=20",
                                   "ffmpeg"
                               ],
-                   "versao":  "1.2.0"
+                   "versao":  "1.2.1"
                }
 }

@@ -3,7 +3,7 @@ import { MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/roboto-flex/full.css";
-// base.css tem o estilo principal; design.css guarda os tokens.
+// base.css: estilo base; melhorias.css e padrao.css: o padrão visual (tokens e peças compartilhadas).
 import "./styles/base.css";
 import "./styles/melhorias.css";
 import "./styles/padrao.css";
@@ -34,7 +34,7 @@ async function iniciar() {
   if (import.meta.env.DEV && new URLSearchParams(location.search).get("previa") === "carregando") {
     const { EsqueletoApp } = await import("./detalhe/EsqueletoApp");
     const b = new URLSearchParams(location.search);
-    createRoot(document.getElementById("root")!).render(<EsqueletoApp nome={b.get("nome") || "Compartilhar Tela"} glyph={b.get("glyph") || "🖥️"} hue={Number(b.get("hue") || 215)} />);
+    createRoot(document.getElementById("root")!).render(<EsqueletoApp nome={b.get("nome") || "Transmitir Tela"} glyph={b.get("glyph") || "🖥️"} hue={Number(b.get("hue") || 215)} />);
     return;
   }
   const raiz = rotulo === "desinstalador" ? <Desinstalador /> : rotulo === "instalador" ? <Instalador /> : rotulo.startsWith("panel-") ? <JanelaDePainel id={rotulo.slice(6)} /> : (

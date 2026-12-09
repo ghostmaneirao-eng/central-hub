@@ -1,6 +1,6 @@
 {
   "id": "buscador-vagas",
-  "name": "Buscador de Vagas",
+  "name": "Radar de Vagas",
   "pasta": "Buscador de Vagas",
   "kind": "Vagas de design e vídeo",
   "description": "Junta numa lista só as vagas de designer, editor de vídeo e motion designer (Gupy, Himalayas, We Work Remotely, mais as que você colar do LinkedIn, Indeed, Glassdoor, Catho e InfoJobs), dá a cada uma uma nota de compatibilidade com o seu perfil, mostra o que falta e prepara currículo e carta ajustados à vaga (Gemini grátis ou Claude) e monta o seu currículo visual em 5 modelos, com PDF pronto para anexar, sem inventar experiência. Você confere e envia.",
@@ -18,7 +18,7 @@
   "optional": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
   "keep": ["Node.js (compartilhado)", "dados/ (seu perfil, currículo e vagas salvas)"],
   "pacote": {
-    "versao": "1.2.0",
+    "versao": "1.2.1",
     "requer": ["node>=20"],
     "instalar": [
       { "nome": "Bibliotecas do Buscador de Vagas", "executar": "npm ci --omit=dev --no-audit --no-fund", "se": "package-lock.json" }

@@ -3,11 +3,11 @@
   "category": "servidor",
   "port": 5000,
   "native": "aewhisper",
-  "name": "AeWhisper",
+  "name": "Transcritor",
   "glyph": "🎙️",
   "hue": 22,
-  "kind": "Legendas no After Effects",
-  "description": "Gera legendas animadas no After Effects a partir da fala. Transcreve com WhisperX na sua GPU, permite revisar e corrigir palavra por palavra e aplica a animação direto na composição.",
+  "kind": "Legendas animadas para Reels",
+  "description": "Solte seus vídeos e ele legenda todos: transcreve a fala com WhisperX na sua GPU, tira as cores do vídeo e monta legendas animadas no estilo dos Reels e TikToks, com 18 estilos, prévia ao vivo e correção palavra por palavra.",
   "actions": [
     {
       "label": "Rodar",
@@ -81,7 +81,7 @@
     }
   ],
   "pacote": {
-    "versao": "1.1.0",
+    "versao": "1.7.1",
     "requer": [
       "python>=3.10"
     ],
@@ -99,7 +99,7 @@
       "server/install_log.txt"
     ],
     "privado": [
-      "server/learned_corrections.json",
+      "server/learned_corrections.json", "server/legendas/presets_usuario",
       "server/server_config.json"
     ],
     "aviso": "O AeWhisper baixa modelos de IA de legenda (gigabytes) na primeira execucao."

@@ -3,6 +3,7 @@
 Compativel com o painel AeWhisper.jsx 6.2 instalado no After Effects:
   POST /jobs, GET/DELETE /jobs/<id>, POST /jobs/<id>/delivered, POST /transcribe,
   POST /transcribe_batch, POST /realign, POST /realign_jobs, GET/POST/DELETE /learn,
+  PUT /jobs/<id>/review (rascunho), POST /jobs/<id>/review (aprova),
   POST /queue/pause|resume, GET /health, GET /version, POST /shutdown, /bridge/*.
 POST/PUT/DELETE exigem o header X-AEW-Client (barra paginas de navegador).
 A porta abre na hora; o modelo carrega em segundo plano (/health -> model_loaded).
@@ -14,6 +15,8 @@ from pathlib import Path
 
 PORTA = 5000
 AQUI = Path(__file__).resolve().parent
+# Logs ficam ao lado do servidor; os testes trocam a pasta (AEW_LOGS) para nao sujar o server.log real.
+LOGS = Path(os.environ.get("AEW_LOGS") or AQUI)
 os.chdir(AQUI)
 
 from instancia_unica import garantir  # noqa: E402
@@ -22,7 +25,7 @@ garantir(PORTA)  # antes de torch/whisperx: instancia duplicada sai em menos de 
 
 import faulthandler  # noqa: E402
 
-_crash = open(AQUI / "crash.log", "a", encoding="utf-8")
+_crash = open(LOGS / "crash.log", "a", encoding="utf-8")
 faulthandler.enable(_crash)
 
 import dataclasses  # noqa: E402
@@ -40,14 +43,14 @@ import uuid  # noqa: E402
 from collections import OrderedDict  # noqa: E402
 from logging.handlers import RotatingFileHandler  # noqa: E402
 
-from flask import Flask, jsonify, request  # noqa: E402
+from flask import Flask, jsonify, request, send_file  # noqa: E402
 
-VERSAO = "2.1.0"
+VERSAO = "2.1.1"
 
 # ── log ──────────────────────────────────────────────────────────────────────
 log = logging.getLogger("aewhisper")
 log.setLevel(logging.INFO)
-_fh = RotatingFileHandler(AQUI / "server.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+_fh = RotatingFileHandler(LOGS / "server.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
 _fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
 log.addHandler(_fh)
 log.addHandler(logging.StreamHandler(sys.stdout))
@@ -413,7 +416,9 @@ def novo_job(tipo: str, dados: dict) -> str:
                      "error": None, "review_status": None, "delivered": False, **dados}
         _fila.append(jid)
         if len(JOBS) > 200:  # so esquece o que ja terminou
-            for antigo in [k for k, j in JOBS.items() if j["status"] in ("done", "error", "cancelled")][: len(JOBS) - 200]:
+            # legendas prontas sao do usuario (fila + edicao): so saem quando ele remove
+            for antigo in [k for k, j in JOBS.items() if j["status"] in ("done", "error", "cancelled")
+                           and not (j.get("tipo") == "legenda" and j["status"] != "cancelled")][: len(JOBS) - 200]:
                 del JOBS[antigo]
         _cv.notify()
     return jid
@@ -434,31 +439,107 @@ def trabalhador():
             if job and job["status"] != "cancelled":
                 job["status"], job["error"] = "error", "Modelo nao carregou: " + str(ESTADO["erro_modelo"])
             if job:
-                try:
-                    os.remove(job["audio"])
-                except OSError:
-                    pass
+                apagar_temporario(job)
             continue
         t0 = time.time()
         try:
-            if job["tipo"] == "transcribe":
-                res = transcrever(job["audio"], job["nivel"], job["lingua"], job["glossario"], lambda nome: job.__setitem__("etapa", nome))
-            else:
-                res = realinhar(job["audio"], job["segmentos"], job["lingua"])
+            res = executar_job(job)
             job["result"] = res
             if job["tipo"] == "transcribe" and job.get("review") and CFG["review_required"]:
                 job["status"], job["review_status"] = "review", "pending"
             else:
                 job["status"] = "done"
             log.info("Job %s (%s) pronto em %.1fs", jid, job.get("comp_name") or job["tipo"], time.time() - t0)
+            if job["tipo"] == "legenda":
+                salvar_fila()
         except Exception as e:  # noqa: BLE001
             job["status"], job["error"] = "error", str(e)
             log.exception("Job %s falhou", jid)
+            if job["tipo"] == "legenda":
+                salvar_fila()
         finally:
-            try:
-                os.remove(job["audio"])
-            except OSError:
-                pass
+            apagar_temporario(job)
+
+
+def apagar_temporario(job: dict) -> None:
+    """Apaga o arquivo enviado; um video indicado pelo caminho (manter_origem) e do usuario e fica."""
+    if job.get("manter_origem"):
+        return
+    try:
+        os.remove(job["audio"])
+    except OSError:
+        pass
+
+
+def executar_job(job: dict) -> dict:
+    etapa = lambda nome: job.__setitem__("etapa", nome)  # noqa: E731
+    if job["tipo"] == "transcribe":
+        return transcrever(job["audio"], job["nivel"], job["lingua"], job["glossario"], etapa)
+    if job["tipo"] == "legenda":
+        return legendar_video(job, etapa)
+    return realinhar(job["audio"], job["segmentos"], job["lingua"])
+
+
+# ── video -> legenda animada (fase 3 do Transcritor, 2026-12-08) ─────────────
+EXT_VIDEO = (".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi")
+
+
+def medir_video(caminho: str) -> dict:
+    """Largura, altura (ja girada se o celular gravou de lado), fps e duracao pelo ffprobe."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height,avg_frame_rate,r_frame_rate:stream_side_data=rotation:stream_tags=rotate:format=duration",
+                            "-of", "json", caminho], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError(f"ffprobe nao pode ler o video: {e}") from e
+    if r.returncode:
+        raise RuntimeError("ffprobe: " + r.stderr.decode("utf-8", "replace").strip()[-300:])
+    d = json.loads(r.stdout or b"{}")
+    st = (d.get("streams") or [{}])[0]
+    if not st.get("width"):
+        raise RuntimeError("O arquivo nao tem trilha de video.")
+    w, h = int(st["width"]), int(st["height"])
+    rot = 0
+    for sd in st.get("side_data_list") or []:
+        if "rotation" in sd:
+            rot = int(float(sd["rotation"]))
+    rot = rot or int(float((st.get("tags") or {}).get("rotate", 0) or 0))
+    if abs(rot) % 180 == 90:
+        w, h = h, w
+
+    def taxa(t):
+        try:
+            a, b = str(t).split("/")
+            return float(a) / float(b) if float(b) else 0
+        except (ValueError, ZeroDivisionError):
+            return 0
+    fps = taxa(st.get("avg_frame_rate")) or taxa(st.get("r_frame_rate")) or 30
+    return {"width": w, "height": h, "fps": round(fps, 3), "duration": round(float((d.get("format") or {}).get("duration") or 0), 3)}
+
+
+def palavras_da_transcricao(res: dict) -> list:
+    return [w for seg in res.get("segments", []) for w in seg.get("words", []) if "start" in w and "end" in w]
+
+
+def legendar_video(job: dict, etapa) -> dict:
+    from legendas import gerar_legendas
+    etapa("medindo o video")
+    meta = medir_video(job["audio"])
+    cores = None
+    try:
+        from legendas.cores import cores_do_video
+        etapa("lendo as cores")
+        cores = cores_do_video(job["audio"], meta["duration"] or 1)
+    except Exception:  # noqa: BLE001 - cor e um extra: sem ela a legenda sai com as cores do preset
+        log.exception("Cores do video falharam")
+    trans = transcrever(job["audio"], "hybrid", job.get("lingua"), job.get("glossario") or {}, etapa)
+    etapa("montando legendas")
+    fps = max(1, round(meta["fps"]))
+    leg = gerar_legendas({"words": palavras_da_transcricao(trans)}, job["efeito"], fps=fps,
+                         largura_video=meta["width"], altura_video=meta["height"], rosto=job.get("rosto"), cores=cores)
+    if meta["height"] <= meta["width"]:
+        leg["layout_check"]["warnings"].append("O vídeo não é vertical: as regras de área segura são de Reels/TikTok (9:16).")
+    return {"video": meta, "effect": job["efeito"], "transcription": trans, "legendas": leg, "colors": cores}
 
 
 def job_publico(j: dict) -> dict:
@@ -557,7 +638,7 @@ def ver_job(jid):
     j = JOBS.get(jid)
     if not j:
         return jsonify({"status": "error", "error": "Job nao encontrado (o servidor reiniciou?)."}), 404
-    return jsonify(job_publico(j))
+    return jsonify(job_publico(j) | ({"rascunho": j["rascunho"]} if "rascunho" in j else {}))
 
 
 @app.delete("/jobs/<jid>")
@@ -577,6 +658,20 @@ def entregue(jid):
     return jsonify({"ok": bool(j)})
 
 
+@app.put("/jobs/<jid>/review")
+def rascunho(jid):
+    """Guarda o texto de cada segmento sem liberar o job (vale ate o servidor reiniciar)."""
+    textos = (request.get_json(silent=True) or {}).get("textos")
+    with _cv:
+        j = JOBS.get(jid)
+        if not j or j["status"] != "review":
+            return jsonify({"error": "Job nao esta em revisao."}), 400
+        if not isinstance(textos, list) or len(textos) != len(j["result"]["segments"]) or not all(isinstance(t, str) for t in textos):
+            return jsonify({"error": "Rascunho invalido."}), 400
+        j["rascunho"] = textos
+    return jsonify({"ok": True})
+
+
 @app.post("/jobs/<jid>/review")
 def aprovar(jid):
     """Revisao (antes feita pela Central): aceita segmentos editados e libera o job."""
@@ -588,6 +683,7 @@ def aprovar(jid):
         if corpo.get("segments"):
             j["result"]["segments"] = corpo["segments"]
             j["result"]["sentence_segments"] = frases(corpo["segments"])
+            j["result"]["full_text"] = " ".join(str(s.get("text") or "") for s in corpo["segments"]).strip()
         j["status"], j["review_status"] = "done", "approved"
     return jsonify({"ok": True})
 
@@ -781,7 +877,9 @@ def pagina():
 
 
 def limpar_temp_antigo():
-    for p in TMP_JOBS.glob("*"):
+    for p in list(TMP_JOBS.glob("*")) + list((TMP_JOBS / "thumbs").glob("*.jpg")):
+        if p.name == "fila_legendas.json" or p.is_dir():
+            continue  # a fila de legendas e do usuario: so sai quando ele remove
         try:
             if time.time() - p.stat().st_mtime > 86400:
                 p.unlink()
@@ -789,10 +887,333 @@ def limpar_temp_antigo():
             pass
 
 
+# ── legendas animadas 9:16 (fase 1 do Transcritor, 2026-12-08) ───────────────
+@app.get("/legendas/efeitos")
+def legendas_efeitos():
+    from legendas.presets import PRESETS, todos
+    return jsonify([{"id": k, "nome": v["nome"], "modo": v["layout"]["modo"], "fabrica": k in PRESETS} for k, v in todos().items()])
+
+
+@app.post("/legendas/video")
+def legendas_video():
+    """Vídeo -> job de legenda animada. Multipart (campo "video") ou JSON {"path": arquivo local}.
+    Campos: effect, language?, face? ("y0,y1" ou [y0, y1]). Acompanhar em GET /jobs/<id>."""
+    from legendas.presets import todos
+    dados = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+    dados = dados or {}
+    efeito = str(dados.get("effect", ""))
+    if efeito not in todos():
+        return jsonify({"error": f"Efeito desconhecido: {efeito or '(vazio)'}."}), 400
+    face = dados.get("face")
+    if isinstance(face, str) and face:
+        face = face.split(",")
+    try:
+        rosto = (float(face[0]), float(face[1])) if face else None
+    except (ValueError, IndexError, TypeError):
+        return jsonify({"error": "face deve ser y_inicio,y_fim em pixels."}), 400
+    manter = False
+    if request.files.get("video"):
+        f = request.files["video"]
+        ext = Path(f.filename or "v.mp4").suffix.lower()
+        if ext not in EXT_VIDEO:
+            return jsonify({"error": f"Formato não aceito ({ext}). Use {', '.join(EXT_VIDEO)}."}), 400
+        caminho = str(TMP_JOBS / f"{uuid.uuid4().hex}{ext}")
+        f.save(caminho)
+    elif dados.get("path"):
+        p = Path(str(dados["path"]))
+        if not p.is_file() or p.suffix.lower() not in EXT_VIDEO:
+            return jsonify({"error": "Caminho não é um vídeo que exista neste computador."}), 400
+        caminho, manter = str(p), True
+    else:
+        return jsonify({"error": "Mande o vídeo (campo video) ou o caminho dele (path)."}), 400
+    jid = novo_job("legenda", {"audio": caminho, "manter_origem": manter, "efeito": efeito, "rosto": rosto,
+                               "lingua": dados.get("language") or None, "glossario": ler_glossario(),
+                               "comp_name": Path(caminho).stem if manter else (request.files["video"].filename or "")})
+    return jsonify({"job_id": jid, "status": "queued"})
+
+
+@app.get("/legendas/video/<jid>/arquivo")
+def legendas_video_arquivo(jid):
+    """O video do job para o player da previa (com Range: o player pula para qualquer ponto)."""
+    j = JOBS.get(jid)
+    if not j or j.get("tipo") != "legenda" or not j.get("manter_origem") or not Path(j["audio"]).is_file():
+        return jsonify({"error": "Vídeo não disponível para a prévia."}), 404
+    return send_file(j["audio"], conditional=True)
+
+
+# ── fila de legendas (etapas 2-4 e 8 do sistema de 20 etapas, 2026-12-09) ────
+THUMBS = TMP_JOBS / "thumbs"
+THUMBS.mkdir(exist_ok=True)
+ARQ_FILA = TMP_JOBS / "fila_legendas.json"  # fora do repositorio: guarda caminhos de videos do usuario
+_fila_lock = threading.Lock()
+_thumb_lock = threading.Lock()
+
+
+def item_da_fila(j: dict) -> dict:
+    res = j.get("result") or {}
+    return {"id": j["id"], "nome": j.get("comp_name") or Path(j["audio"]).stem, "status": j["status"],
+            "etapa": j.get("etapa"), "efeito": (j.get("edicao") or {}).get("effect") or j.get("efeito"),
+            "criado": j.get("criado"), "error": j.get("error"), "duracao": (res.get("video") or {}).get("duration"),
+            "editado": bool(j.get("edicao"))}
+
+
+def salvar_fila() -> None:
+    """Guarda os jobs de legenda prontos (resultado + edicao) para sobreviverem a um reinicio do servidor."""
+    with _cv:
+        prontos = [enxugar(j) for j in JOBS.values() if j.get("tipo") == "legenda" and j["status"] in ("done", "error")]
+    with _fila_lock:
+        tmp = ARQ_FILA.with_suffix(".tmp")
+        tmp.write_text(json.dumps(prontos, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, ARQ_FILA)
+
+
+def enxugar(j: dict) -> dict:
+    """O motion spec (keyframes de mola por palavra) e a maior parte do resultado e sai de novo da transcricao:
+    no disco fica so o que nao da para refazer."""
+    out = {k: v for k, v in j.items() if k != "glossario"}
+    res = j.get("result")
+    if isinstance(res, dict) and "legendas" in res:
+        out["result"] = {k: v for k, v in res.items() if k != "legendas"}
+    return out
+
+
+def refazer_legendas(j: dict) -> None:
+    """Depois de um reinicio: remonta o motion spec a partir da transcricao guardada."""
+    from legendas import gerar_legendas
+    res = j.get("result") or {}
+    if res.get("legendas") or not res.get("video"):
+        return
+    v = res["video"]
+    try:
+        res["legendas"] = gerar_legendas({"words": palavras_da_transcricao(res.get("transcription") or {})}, j.get("efeito") or "pop",
+                                         fps=max(1, round(v.get("fps") or 30)), largura_video=int(v["width"]),
+                                         altura_video=int(v["height"]), rosto=j.get("rosto"), cores=res.get("colors"))
+    except (ValueError, KeyError, TypeError):
+        log.exception("Nao deu para refazer a legenda de %s", j.get("id"))
+
+
+def carregar_fila() -> None:
+    try:
+        itens = json.loads(ARQ_FILA.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(itens, list):
+        return
+    for j in itens:
+        ok = (isinstance(j, dict) and isinstance(j.get("id"), str) and j.get("tipo") == "legenda"
+              and isinstance(j.get("audio"), str) and j.get("status") in ("done", "error")
+              and isinstance(j.get("result") or {}, dict))
+        if not ok:
+            continue
+        j.setdefault("criado", 0)
+        if j["status"] == "done":
+            refazer_legendas(j)
+        with _cv:
+            JOBS.setdefault(j["id"], j)
+
+
+def criar_job_legenda(caminho: str, efeito: str, lingua=None, rosto=None) -> str:
+    return novo_job("legenda", {"audio": caminho, "manter_origem": True, "efeito": efeito, "rosto": rosto,
+                                "lingua": lingua, "glossario": ler_glossario(), "comp_name": Path(caminho).stem})
+
+
+@app.get("/legendas/fila")
+def legendas_fila():
+    with _cv:
+        itens = [item_da_fila(j) for j in JOBS.values() if j.get("tipo") == "legenda" and j["status"] != "cancelled"]
+    return jsonify({"itens": sorted(itens, key=lambda i: i["criado"] or 0)})
+
+
+@app.post("/legendas/fila")
+def legendas_fila_adicionar():
+    """{paths:[...], effect} -> um job por video (arrastar e soltar varios de uma vez)."""
+    from legendas.presets import todos
+    d = request.get_json(silent=True) or {}
+    efeito = str(d.get("effect") or "pop")
+    if efeito not in todos():
+        return jsonify({"error": f"Efeito desconhecido: {efeito}."}), 400
+    caminhos = d.get("paths")
+    if not isinstance(caminhos, list) or not caminhos:
+        return jsonify({"error": "Mande paths: a lista de vídeos."}), 400
+    criados, recusados = [], []
+    with _cv:  # RLock: novo_job pode entrar de novo; checar e criar juntos evita o mesmo video duas vezes
+        ja = {os.path.normcase(j["audio"]) for j in JOBS.values()
+              if j.get("tipo") == "legenda" and j["status"] in ("queued", "running")}
+        for c in caminhos[:50]:
+            p = Path(str(c))
+            if not p.is_file() or p.suffix.lower() not in EXT_VIDEO:
+                recusados.append({"path": str(c), "motivo": "não é um vídeo que exista"})
+            elif os.path.normcase(str(p)) in ja:
+                recusados.append({"path": str(c), "motivo": "já está na fila"})
+            else:
+                criados.append(criar_job_legenda(str(p), efeito))
+                ja.add(os.path.normcase(str(p)))
+    return jsonify({"criados": criados, "recusados": recusados})
+
+
+@app.delete("/legendas/video/<jid>")
+def legendas_remover(jid):
+    """Tira da fila: cancela se ainda nao comecou, esquece se ja terminou. O video do usuario nunca e apagado."""
+    with _cv:
+        j = JOBS.get(jid)
+        if not j or j.get("tipo") != "legenda":
+            return jsonify({"error": "Não está na fila."}), 404
+        if j["status"] == "running":
+            return jsonify({"error": "Está sendo legendado agora; espere terminar para remover."}), 409
+        if j["status"] == "queued":
+            j["status"] = "cancelled"
+        else:
+            del JOBS[jid]
+    try:
+        (THUMBS / f"{jid}.jpg").unlink()
+    except OSError:
+        pass
+    salvar_fila()
+    return jsonify({"ok": True})
+
+
+@app.post("/legendas/video/<jid>/repetir")
+def legendas_repetir(jid):
+    with _cv:  # checar e trocar juntos: clique duplo nao cria dois jobs
+        j = JOBS.get(jid)
+        if not j or j.get("tipo") != "legenda" or j["status"] != "error":
+            return jsonify({"error": "Só dá para repetir um vídeo que falhou."}), 400
+        if not j.get("manter_origem") or not Path(j["audio"]).is_file():
+            return jsonify({"error": "O arquivo do vídeo não existe mais; solte o vídeo de novo."}), 400
+        JOBS.pop(jid, None)
+        novo = criar_job_legenda(j["audio"], j.get("efeito") or "pop", j.get("lingua"), j.get("rosto"))
+    try:
+        (THUMBS / f"{jid}.jpg").unlink()
+    except OSError:
+        pass
+    salvar_fila()
+    return jsonify({"job_id": novo})
+
+
+@app.get("/legendas/video/<jid>/thumb")
+def legendas_thumb(jid):
+    j = JOBS.get(jid)
+    if not j or j.get("tipo") != "legenda" or not Path(j["audio"]).is_file():
+        return jsonify({"error": "Sem vídeo."}), 404
+    destino = THUMBS / f"{jid}.jpg"
+    with _thumb_lock:  # um ffmpeg por vez; quem chega depois ja acha o arquivo pronto
+        if not (destino.is_file() and destino.stat().st_size):
+            tmp = THUMBS / f"{jid}.{uuid.uuid4().hex[:6]}.jpg"
+            for t in ("1", "0"):  # video com menos de 1 s: primeiro quadro
+                r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", t, "-i", j["audio"], "-frames:v", "1",
+                                    "-vf", "scale=-2:320", "-q:v", "5", str(tmp)], capture_output=True, timeout=60)
+                if r.returncode == 0 and tmp.is_file() and tmp.stat().st_size:
+                    os.replace(tmp, destino)
+                    break
+            else:
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                return jsonify({"error": "Não foi possível tirar a miniatura."}), 500
+    return send_file(destino, mimetype="image/jpeg", max_age=3600)
+
+
+@app.get("/legendas/video/<jid>/edicao")
+def legendas_edicao_ler(jid):
+    j = JOBS.get(jid)
+    if not j or j.get("tipo") != "legenda":
+        return jsonify({"error": "Não está na fila."}), 404
+    return jsonify(j.get("edicao") or {})
+
+
+@app.put("/legendas/video/<jid>/edicao")
+def legendas_edicao_salvar(jid):
+    """{effect?, colors?|null, words?} — o que o usuario mudou no editor; volta quando ele reabre o video."""
+    from legendas.presets import todos
+    j = JOBS.get(jid)
+    if not j or j.get("tipo") != "legenda" or j["status"] != "done":
+        return jsonify({"error": "Só dá para editar um vídeo já legendado."}), 400
+    d = request.get_json(silent=True) or {}
+    with _cv:
+        erro = _aplicar_edicao(j, d, todos())
+    if erro:
+        return jsonify({"error": erro}), 400
+    salvar_fila()
+    return jsonify({"ok": True})
+
+
+def _numero(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e7
+
+
+def _aplicar_edicao(j: dict, d: dict, efeitos: dict) -> str | None:
+    """Valida tudo antes de mexer: ou a edicao entra inteira, ou nada muda."""
+    ed = dict(j.get("edicao") or {})
+    if "effect" in d:
+        if d["effect"] not in efeitos:
+            return "Efeito desconhecido."
+        ed["effect"] = d["effect"]
+    if "colors" in d:
+        if d["colors"] is not None and not isinstance(d["colors"], dict):
+            return "colors deve ser um objeto ou null."
+        ed["colors"] = d["colors"]
+    if "words" in d:
+        ws = d["words"]
+        if not isinstance(ws, list) or not all(isinstance(w, dict) and isinstance(w.get("word"), str) and _numero(w.get("start"))
+                                               and _numero(w.get("end")) and (w.get("emphasis") is None or _numero(w.get("emphasis")))
+                                               for w in ws):
+            return "words deve ser uma lista de {word, start, end, emphasis?} com números."
+        ed["words"] = [{"word": w["word"], "start": float(w["start"]), "end": float(w["end"]),
+                        "emphasis": float(w.get("emphasis") or 0)} for w in ws[:5000]]
+    j["edicao"] = ed
+    return None
+
+
+@app.post("/presets")
+def presets_salvar():
+    """Preset de legenda v1 (do "Exportar preset de legenda.jsx" do After) -> salvo em legendas/presets_usuario."""
+    from legendas.presets import salvar
+    try:
+        pid = salvar(request.get_json(silent=True))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"id": pid})
+
+
+@app.delete("/presets/<pid>")
+def presets_apagar(pid):
+    from legendas.presets import apagar
+    return (jsonify({"ok": True}), 200) if apagar(pid) else (jsonify({"error": "Preset do usuário não encontrado."}), 404)
+
+
+@app.post("/legendas")
+def legendas_gerar():
+    """{effect, words:[{word,start,end,emphasis?}] | job_id, video_fps?, width?, height?, face?:[y0,y1], colors?:{texto,destaque,contorno}} -> motion spec."""
+    from legendas import gerar_legendas
+    d = request.get_json(silent=True) or {}
+    palavras = d.get("words")
+    if palavras is None and d.get("job_id"):
+        with _cv:
+            j = JOBS.get(str(d["job_id"]))
+        res = (j or {}).get("result") or {}
+        palavras = palavras_da_transcricao(res.get("transcription") or res)
+        if not d.get("width") and res.get("video"):
+            d = {**d, "width": res["video"]["width"], "height": res["video"]["height"],
+                 "video_fps": d.get("video_fps") or max(1, round(res["video"]["fps"]))}
+    if not isinstance(palavras, list) or not palavras:
+        return jsonify({"error": "Mande words (com start e end) ou o job_id de uma transcrição pronta."}), 400
+    try:
+        face = d.get("face")
+        r = gerar_legendas({"words": palavras}, str(d.get("effect", "")), fps=int(d.get("video_fps") or 30),
+                           largura_video=int(d.get("width") or 1080), altura_video=int(d.get("height") or 1920),
+                           rosto=(float(face[0]), float(face[1])) if face else None,
+                           cores=d.get("colors") if isinstance(d.get("colors"), dict) else None)
+    except (ValueError, KeyError, TypeError) as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(r)
+
+
 if __name__ == "__main__":
     if not shutil.which("ffmpeg"):
         log.error("ffmpeg nao encontrado no PATH.")
     limpar_temp_antigo()
+    carregar_fila()
     threading.Thread(target=carregar_modelo, daemon=True).start()
     threading.Thread(target=trabalhador, daemon=True).start()
     log.info("AeWhisper %s ouvindo em http://127.0.0.1:%d (modelo carregando...)", VERSAO, PORTA)

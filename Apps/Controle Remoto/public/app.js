@@ -19,7 +19,7 @@ let key = store.get('key');
 store.set('token', '');   // o token único antigo não existe mais
 
 const LOCKS = {
-  none: ['📷', 'Pareie com o QR', 'Abra o painel do Controle Remoto na Central, no PC, e escaneie o QR com a câmera do celular.'],
+  none: ['📷', 'Pareie com o QR', 'Abra o painel do Controle pelo Celular na Central, no PC, e escaneie o QR com a câmera do celular.'],
   pairing: ['🔗', 'Pareando…', 'Só um instante.'],
   expired: ['⏱', 'Esse QR expirou', 'O QR do PC renova sozinho a cada 90 segundos e só vale uma vez. Escaneie o que está na tela agora.'],
   old: ['♻️', 'QR antigo', 'O controle ficou mais seguro e precisa de um QR novo. Escaneie o que aparece no painel do PC.'],

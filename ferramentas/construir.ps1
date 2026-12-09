@@ -8,7 +8,8 @@
 # -Local poe o .exe novo na raiz do projeto (Central local, sem instalar): troca o Central.exe se estiver
 # fechado, ou deixa Central.novo.exe + .sha256 para a Central aberta se atualizar sozinha.
 # Sem -Raiz, os pacotes saem dos Apps do proprio projeto (Recursos\Central\Apps).
-param([switch]$Instalador, [switch]$Local, [string[]]$Apps = @(), [string]$Raiz = '')
+# -Rapido (usado pelo vigiar.ps1) pula cargo test e clippy: so interface + release.
+param([switch]$Instalador, [switch]$Local, [switch]$Rapido, [string[]]$Apps = @(), [string]$Raiz = '')
 $ErrorActionPreference = 'Continue'
 $env:Path += ";C:\Program Files\Git\cmd"
 $proj = Split-Path $PSScriptRoot
@@ -18,12 +19,14 @@ try {
   Write-Host '== interface' -ForegroundColor Cyan
   $u = npm --prefix (Join-Path $proj 'ui') run build 2>&1 | Out-String
   if ($LASTEXITCODE -ne 0) { Write-Host $u; throw 'build da interface falhou' }
-  Write-Host '== testes' -ForegroundColor Cyan
-  $t = cargo test 2>&1 | Out-String
-  if ($LASTEXITCODE -ne 0) { Write-Host $t; throw 'testes falharam' }
-  Write-Host '== clippy' -ForegroundColor Cyan
-  $c = cargo clippy --all-targets 2>&1 | Out-String
-  if ($LASTEXITCODE -ne 0 -or $c -match '(?m)^(warning|error)') { Write-Host $c; throw 'clippy com avisos' }
+  if (-not $Rapido) {
+    Write-Host '== testes' -ForegroundColor Cyan
+    $t = cargo test 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { Write-Host $t; throw 'testes falharam' }
+    Write-Host '== clippy' -ForegroundColor Cyan
+    $c = cargo clippy --all-targets 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0 -or $c -match '(?m)^(warning|error)') { Write-Host $c; throw 'clippy com avisos' }
+  }
   Write-Host '== release' -ForegroundColor Cyan
   cargo build --release 2>&1 | Out-String | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'build release falhou' }

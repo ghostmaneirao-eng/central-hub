@@ -1,8 +1,8 @@
 {
   "name": "gerenciador-steam",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Biblioteca da Steam (com a Familia), roleta, conquistas, cartas, guias traduzidos e checklist por jogo.",
+  "description": "Roleta da biblioteca completa da Steam (com a Familia).",
   "type": "module",
   "main": "server.js",
   "engines": {

@@ -1,6 +1,6 @@
 {
   "id": "remote",
-  "name": "Controle Remoto",
+  "name": "Controle pelo Celular",
   "pasta": "Controle Remoto",
   "kind": "PC pelo celular",
   "description": "Use o celular como mouse, teclado e controle do PC. O QR de pareamento aparece aqui na Central, renova sozinho a cada 90 segundos e só vale para um celular.",
@@ -45,7 +45,7 @@
     "Aparelhos pareados (config.json)"
   ],
   "pacote": {
-    "versao": "1.2.0",
+    "versao": "1.2.1",
     "atalho": "servidor.cmd --open",
     "requer": [
       "node>=20"

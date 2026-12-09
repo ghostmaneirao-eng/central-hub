@@ -32,7 +32,7 @@ const app = createApp({
 const server = http.createServer(app);
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
-    log(`A porta ${port} já está em uso: o Analisador PC provavelmente já está aberto em ${url}`, 'warn');
+    log(`A porta ${port} já está em uso: o Monitor do PC provavelmente já está aberto em ${url}`, 'warn');
     if (process.argv.includes('--open')) abrir();
     setTimeout(() => process.exit(1), 300);
   } else log('Erro no servidor: ' + e.message, 'error');
