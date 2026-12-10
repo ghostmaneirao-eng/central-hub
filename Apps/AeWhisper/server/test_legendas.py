@@ -74,6 +74,30 @@ class Layout(unittest.TestCase):
         self.assertAlmostEqual(b["font_size"], a["font_size"] * 1280 / 1920, delta=1)
         self.assertAlmostEqual(b["y"], a["y"] * 1280 / 1920, delta=1)
 
+    def test_horizontal_e_quadrado_nao_esticam_e_ficam_na_base(self):
+        for lw, la in ((1920, 1080), (1080, 1080)):
+            for e in PRESETS:
+                r = gerar_legendas(frase(TEXTO), e, largura_video=lw, altura_video=la)
+                self.assertFalse(r["layout_check"]["safe_area_violation"], (lw, la, e))
+                por_tela = {}
+                for w in r["words"]:
+                    self.assertLessEqual(w["y"] + w["font_size"] / 2, la * (1 - L.BASE_FORA) + 1, (lw, la, e))
+                    por_tela.setdefault((w["screen"], round(w["y"])), []).append(w)
+                for linha in por_tela.values():  # palavras vizinhas sem vao: escala igual nos dois eixos
+                    linha.sort(key=lambda w: w["x"])
+                    for a, b in zip(linha, linha[1:]):
+                        vao = (b["x"] - b["width"] / 2) - (a["x"] + a["width"] / 2)
+                        self.assertLess(vao, a["font_size"] * 1.2, (lw, la, e, a["word"], b["word"]))
+            if "pop" in PRESETS and not PRESETS["pop"]["layout"].get("centro"):
+                r = gerar_legendas(frase(TEXTO), "pop", largura_video=lw, altura_video=la)
+                self.assertGreater(min(w["y"] for w in r["words"]), la * 0.6, (lw, la))  # embaixo, longe do rosto
+                self.assertGreater(r["words"][0]["font_size"] / la, 0.045, (lw, la))  # legivel no feed
+
+    def test_vertical_continua_igual(self):
+        a = gerar_legendas(frase(TEXTO), "pop")
+        b = gerar_legendas(frase(TEXTO), "pop", largura_video=1080, altura_video=1920)
+        self.assertEqual(a["words"], b["words"])
+
     def test_efeito_desconhecido(self):
         with self.assertRaises(ValueError):
             gerar_legendas(frase("oi"), "nada")

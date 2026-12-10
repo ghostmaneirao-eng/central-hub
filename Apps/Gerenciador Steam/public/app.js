@@ -23,6 +23,11 @@ const img = (src, attrs = {}) => el('img', { src, alt: '', loading: 'lazy', deco
 const horas = (min) => (!min ? 'nunca jogado' : min < 60 ? `${min} min` : `${(min / 60).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`);
 
 const SVG = {
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
+  fechar: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  filtro: '<svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
+  baixar: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  jogar: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
   dado: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2"/><circle cx="16" cy="16" r="1.2"/><circle cx="12" cy="12" r="1.2"/></svg>',
 };
 const icone = (n) => el('span', { 'aria-hidden': 'true', html: SVG[n] });
@@ -68,13 +73,15 @@ function fecharFolha() {
 function avisos() {
   const b = E.biblioteca;
   const fam = b.familia;
-  const p = (t) => el('p', { class: 'aviso' }, t);
-  return [
+  const p = (t) => el('li', {}, t);
+  const itens = [
     b.fonte === 'bot' ? p(`Lista lida dos arquivos da Steam deste PC${b.erroApi ? ` (a Web API falhou: ${b.erroApi})` : ' (sem a chave da Web API)'}. Pode faltar jogo que este PC nunca carregou: a chave e o token em Configurar completam a lista.`) : null,
     b.origemIncerta ? p('Sem o token da Família, todos os jogos aparecem como "Meus".') : null,
     b.soLocais ? p(`${b.soLocais} jogo(s) vieram só dos arquivos deste PC e contam como "Família". Cole o token em Configurar para confirmar.`) : null,
     fam?.erro ? p(fam.erro) : null,
   ].filter(Boolean);
+  if (!itens.length) return [];
+  return [el('details', { class: 'nota' }, el('summary', {}, icone('info'), `A lista pode estar incompleta · ${itens.length} aviso(s)`), el('ul', {}, itens))];
 }
 
 async function salvarFiltro(filtro) {
@@ -116,9 +123,9 @@ function vistaRoleta() {
   const muda = (campo, valor) => salvarFiltro({ ...E.roleta.filtro, [campo]: valor });
   const grupo = (titulo, campo, opcoes) => el('fieldset', {}, el('legend', {}, titulo), el('div', { class: 'pilulas' }, opcoes.map(([k, t]) => el('button', { class: 'pilula', type: 'button', 'aria-pressed': String(f[campo] === k), onclick: () => muda(campo, k) }, t))));
   const filtro = el(
-    'div',
-    { class: 'cartao fosco filtro' },
-    el('h2', {}, 'O que pode sair'),
+    'aside',
+    { class: 'cartao fosco filtro gaveta', id: 'gaveta', 'aria-label': 'Filtros' },
+    el('div', { class: 'gaveta-topo' }, el('h2', {}, 'O que pode sair'), el('button', { class: 'botao icone', type: 'button', 'aria-label': 'Esconder filtros', onclick: () => alternarFiltros(false) }, icone('fechar'))),
     grupo('De quem', 'origem', [['todos', 'Todos'], ['meu', 'Meus'], ['familia', 'Família']]),
     grupo('Instalado', 'instalado', [['tanto', 'Tanto faz'], ['sim', 'Só instalados'], ['nao', 'Não instalados']]),
     grupo('Já jogou', 'jogado', [['tanto', 'Tanto faz'], ['nunca', 'Nunca joguei'], ['jogado', 'Já joguei']]),
@@ -129,38 +136,127 @@ function vistaRoleta() {
   const palco = el(
     'div',
     { class: 'cartao fosco palco-roleta' },
-    el('div', { class: 'rolo fosco', 'aria-hidden': 'true' }, fita),
-    el('button', { class: 'botao primario vidro-azul girar', type: 'button', id: 'girar', onclick: girar }, icone('dado'), 'Girar a roleta'),
-    el('div', { id: 'resultado', 'aria-live': 'polite' }, sorteio ? resultado(sorteio) : el('p', { class: 'mut centro' }, 'Gire para sortear o próximo jogo.')),
+    el('div', { class: 'rolo', 'aria-hidden': 'true' }, fita, el('i', { class: 'rolo-mira' })),
+    el('div', { class: 'girar-linha' },
+      el('button', { class: 'botao primario vidro-azul girar', type: 'button', id: 'girar', onclick: girar }, icone('dado'), sorteio?.jogo ? 'Girar de novo' : 'Girar a roleta'),
+      el('span', { class: 'mut small num' }, `${quantosEntram()} jogos podem sair`)),
+    el('div', { id: 'resultado', 'aria-live': 'polite' }, sorteio ? resultado(sorteio) : null),
   );
-  v.replaceChildren(...avisos(), el('div', { class: 'roleta-grade' }, filtro, palco));
-  if (sorteio?.jogo) {
-    // a capa que saiu volta para baixo do marcador (256 de largura)
-    fita.replaceChildren(img(capa(sorteio.jogo.appid), { loading: 'eager' }));
-    fita.style.transform = `translateX(${fita.parentElement.clientWidth / 2 - 128}px)`;
-  }
+  const barra = el('div', { class: 'roleta-barra' },
+    el('button', { class: 'pilula filtros-btn', type: 'button', 'aria-expanded': String(filtrosAbertos), 'aria-controls': 'gaveta', onclick: () => alternarFiltros() }, icone('filtro'), 'Filtros', resumoFiltro()),
+    ...avisos());
+  v.replaceChildren(barra, el('div', { class: `roleta-grade${filtrosAbertos ? ' com-filtros' : ''}`, id: 'grade' }, filtro, palco));
+  // a fita nunca fica vazia: parada, mostra capas da biblioteca com o sorteado (ou uma qualquer) no centro
+  const amostra = embaralhar(E.biblioteca.jogos.map((j) => j.appid)).slice(0, 9);
+  if (sorteio?.jogo) amostra[4] = sorteio.jogo.appid;
+  montarFita(fita, amostra);
+  marcar(fita, 4, !!sorteio?.jogo);
+  fita.dataset.alvo = '4';
+  centrar(fita, fita.children[4], false);
+  // a largura muda com a gaveta de filtros e a janela: a capa escolhida volta para baixo da mira
+  new ResizeObserver(() => { if (!girando) centrar(fita, fita.children[Number(fita.dataset.alvo)], false); }).observe(fita.parentElement);
+}
+
+let filtrosAbertos = localStorage.getItem('gs-filtros') === '1';
+function alternarFiltros(abrir = !filtrosAbertos) {
+  filtrosAbertos = abrir;
+  localStorage.setItem('gs-filtros', abrir ? '1' : '0');
+  $('grade')?.classList.toggle('com-filtros', abrir);
+  document.querySelector('.filtros-btn')?.setAttribute('aria-expanded', String(abrir));
+}
+function resumoFiltro() {
+  const f = E.roleta.filtro;
+  const n = [f.origem !== 'todos', f.instalado !== 'tanto', f.jogado !== 'tanto'].filter(Boolean).length + (f.excluir.length ? 1 : 0);
+  return n ? el('em', {}, String(n)) : null;
+}
+
+const embaralhar = (a) => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
+function montarFita(fita, ids) {
+  fita.style.transition = 'none';
+  const nomes = new Map(E.biblioteca.jogos.map((j) => [j.appid, j.nome]));
+  fita.replaceChildren(...ids.map((id) => {
+    const i = img(capa(id), { loading: 'eager', alt: '' });
+    i.onerror = () => i.remove(); // jogo sem capa na CDN: fica o nome por baixo
+    return el('div', { class: 'capa' }, el('span', { class: 'capa-nome' }, nomes.get(id) || ''), i);
+  }));
+}
+/** Desloca a fita para o meio do cartao `alvo` ficar sob a mira (mede o DOM: nada de conta com larguras). */
+function centrar(fita, alvo, animar, desvio = 0) {
+  if (!alvo) return;
+  const x = fita.parentElement.clientWidth / 2 - (alvo.offsetLeft + alvo.offsetWidth / 2) + desvio;
+  fita.style.transition = animar ? 'transform 4400ms cubic-bezier(0.1, 0.8, 0.1, 1)' : 'none';
+  fita.style.transform = `translateX(${x}px)`;
+}
+function marcar(fita, i, ganhou) {
+  [...fita.children].forEach((c, k) => { c.classList.toggle('longe', k !== i); c.classList.toggle('ganhou', ganhou && k === i); });
 }
 
 function resultado({ jogo, candidatos }) {
   if (!jogo) return vazio('Nenhum jogo passa nesses filtros. Afrouxe algum.');
-  return el(
+  const cartao = el(
     'div',
-    { class: 'sorteado' },
+    { class: 'sorteado', style: `--capa: url("${capa(jogo.appid)}")` },
     img(capa(jogo.appid)),
     el(
       'div',
       { class: 'sorteado-texto' },
-      el('p', { class: 'mut small' }, `Saiu entre ${candidatos} jogo(s):`),
+      el('p', { class: 'rotulo-sorte' }, `Saiu entre ${candidatos} jogos`),
       el('h2', {}, jogo.nome),
       el('p', { class: 'mut small' }, [horas(jogo.minutos), jogo.origem === 'familia' ? 'da Família' : null, jogo.instalado ? 'instalado' : 'não instalado'].filter(Boolean).join(' · ')),
       el(
         'div',
         { class: 'acoes' },
-        el('a', { class: 'botao primario vidro-azul', href: `steam://run/${jogo.appid}` }, jogo.instalado ? 'Jogar na Steam' : 'Instalar na Steam'),
+        jogo.instalado ? el('a', { class: 'botao primario vidro-azul', href: `steam://run/${jogo.appid}` }, icone('jogar'), 'Jogar agora') : null,
         el('button', { class: 'botao', type: 'button', onclick: async () => { sorteio = null; await excluir(jogo.appid); girar(); } }, 'Nunca mais sortear este'),
       ),
     ),
   );
+  return jogo.instalado ? cartao : el('div', { class: 'resultado-col' }, cartao, instalador(jogo));
+}
+
+/* ---------- instalador: escolhe o SSD e baixa ---------- */
+let libs = null;
+let libEscolhida = localStorage.getItem('gs-lib') || '';
+const gb = (b) => `${(b / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: b > 100 * 1024 ** 3 ? 0 : 1 })} GB`;
+
+function instalador(jogo) {
+  const caixa = el('section', { class: 'cartao fosco instalador', 'aria-label': 'Instalar' }, el('p', { class: 'mut small' }, 'Lendo os seus SSDs…'));
+  const desenha = (msg) => {
+    if (!libs?.length) return caixa.replaceChildren(el('h3', {}, 'Instalar'), el('p', { class: 'mut small' }, 'Não achei bibliotecas da Steam neste PC.'), el('a', { class: 'botao', href: `steam://install/${jogo.appid}` }, 'Abrir a instalação na Steam'));
+    if (!libs.some((l) => l.caminho === libEscolhida)) libEscolhida = [...libs].sort((a, b) => b.livre - a.livre)[0].caminho;
+    const opcoes = libs.map((l) => {
+      const usado = l.total ? 1 - l.livre / l.total : 0;
+      return el('button', { class: 'ssd', type: 'button', role: 'radio', 'aria-checked': String(l.caminho === libEscolhida), onclick: () => { libEscolhida = l.caminho; localStorage.setItem('gs-lib', l.caminho); desenha(); } },
+        el('span', { class: 'ssd-letra' }, l.caminho.slice(0, 2)),
+        el('span', { class: 'ssd-txt' }, el('b', {}, `${gb(l.livre)} livres`), el('small', { class: 'mut' }, `${l.jogos} jogo(s) · ${l.padrao ? 'biblioteca principal' : l.caminho}`)),
+        el('span', { class: 'ssd-barra' }, el('i', { style: `--v:${Math.round(usado * 100)}` })));
+    });
+    const letra = libEscolhida.slice(0, 2);
+    caixa.replaceChildren(
+      el('div', { class: 'instalador-topo' }, el('h3', {}, 'Baixar em qual SSD?'), el('span', { class: 'mut small' }, 'O download começa na Steam.')),
+      el('div', { class: 'ssds', role: 'radiogroup', 'aria-label': 'SSD' }, opcoes),
+      msg || el('div', { class: 'acoes' }, el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: () => baixar(false) }, icone('baixar'), `Baixar no ${letra}`)),
+    );
+  };
+  async function baixar(fecharSteam) {
+    desenha(el('p', { class: 'mut small' }, fecharSteam ? 'Fechando a Steam…' : 'Preparando…'));
+    try {
+      const r = await api('/api/instalar', { appid: jogo.appid, biblioteca: libEscolhida, fecharSteam });
+      if (r.precisaFechar)
+        return desenha(el('div', { class: 'aviso confirmar' },
+          el('p', {}, `A Steam está aberta. Para baixar no ${libEscolhida.slice(0, 2)} ela precisa fechar e abrir de novo (downloads em andamento continuam depois).`),
+          el('div', { class: 'acoes' },
+            el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: () => baixar(true) }, 'Fechar a Steam e baixar'),
+            el('a', { class: 'botao', href: `steam://install/${jogo.appid}` }, 'Escolher na janela da Steam'),
+            el('button', { class: 'botao', type: 'button', onclick: () => desenha() }, 'Cancelar'))));
+      desenha(el('p', { class: 'ok-txt' }, r.modo === 'ja-existe' ? 'Esse jogo já tem instalação começada: abri na Steam.' : `Baixando no ${libEscolhida.slice(0, 2)}. Acompanhe em Downloads na Steam.`));
+    } catch (e) {
+      desenha(el('p', { class: 'erro' }, e.message));
+    }
+  }
+  if (libs) desenha();
+  else api('/api/bibliotecas').then((r) => { libs = r.bibliotecas; desenha(); }).catch((e) => caixa.replaceChildren(el('p', { class: 'erro' }, e.message)));
+  return caixa;
 }
 
 /** Confete saindo do rolo quando o jogo e sorteado. */
@@ -197,21 +293,24 @@ async function girar() {
     if (!r.sorteado || !fita || reduzir.matches) return vistaRoleta();
     const pool = r.amostra.length ? r.amostra : [r.sorteado.appid];
     const ids = Array.from({ length: 34 }, () => pool[Math.floor(Math.random() * pool.length)]);
-    ids.push(r.sorteado.appid, pool[0], pool[pool.length - 1]);
-    fita.style.transition = 'none';
-    fita.style.transform = 'translateX(0)';
-    fita.replaceChildren(...ids.map((id) => img(capa(id), { loading: 'eager' })));
-    const larg = 256 + 8;
-    const meio = fita.parentElement.clientWidth / 2;
-    const alvo = 34 * larg + 128 - meio + (Math.random() * 120 - 60);
-    $('resultado').replaceChildren(el('p', { class: 'mut', style: 'text-align:center' }, 'Girando…'));
+    ids.push(r.sorteado.appid, pool[0], pool[pool.length - 1], pool[Math.floor(pool.length / 2)]);
+    montarFita(fita, ids);
+    centrar(fita, fita.children[2], false);
+    [...fita.children].forEach((c) => c.classList.remove('longe', 'ganhou'));
+    $('resultado').replaceChildren();
+    if (b) b.lastChild.textContent = 'Girando…';
     void fita.offsetWidth;
-    fita.style.transition = 'transform 4200ms cubic-bezier(0.08, 0.82, 0.08, 1)'; // freia devagar no fim
-    fita.style.transform = `translateX(${-alvo}px)`;
+    const capaW = fita.children[34].offsetWidth;
+    centrar(fita, fita.children[34], true, (Math.random() - 0.5) * capaW * 0.6); // para em ponto diferente dentro da capa
     fita.addEventListener('transitionend', () => {
       const alvo = $('resultado');
       if (!alvo) return;
+      fita.dataset.alvo = '34';
+      centrar(fita, fita.children[34], true); // assenta no centro
+      fita.style.transition = 'transform 380ms cubic-bezier(0.23, 1, 0.32, 1)';
+      marcar(fita, 34, true);
       alvo.replaceChildren(resultado(sorteio));
+      if (b) b.lastChild.textContent = 'Girar de novo';
       comemorar(fita.parentElement);
     }, { once: true });
   } catch (e) {
@@ -220,7 +319,7 @@ async function girar() {
     setTimeout(() => {
       girando = false;
       if ($('girar')) $('girar').disabled = false;
-    }, reduzir.matches ? 0 : 4200);
+    }, reduzir.matches ? 0 : 4800);
   }
 }
 

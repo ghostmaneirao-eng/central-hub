@@ -206,7 +206,7 @@
 /* 6. Abas = pilulas do Download Media Tool (todas as abas do programa).
    Cada aba e uma pilula separada; a ativa e invertida (--fg/--bg) e a pilula de fundo desliza entre elas. */
 .tabbar {
-  gap: 6px;
+  gap: 8px;
   padding: 0;
   background: transparent;
   border-radius: 0;

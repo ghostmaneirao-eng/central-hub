@@ -45,6 +45,17 @@ from logging.handlers import RotatingFileHandler  # noqa: E402
 
 from flask import Flask, jsonify, request, send_file  # noqa: E402
 
+# Windows sem Modo de Desenvolvedor nao deixa criar symlink: o Hugging Face falha ao baixar o modelo
+# ([WinError 1314]) mesmo quando o teste dele passa. Forca o modo de copia (ocupa um pouco mais de disco).
+if os.name == "nt":
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    try:
+        import huggingface_hub.file_download as _hf_download  # noqa: E402
+
+        _hf_download.are_symlinks_supported = lambda *a, **k: False
+    except Exception:  # sem o hub instalado: o erro aparece depois, no carregamento do modelo
+        pass
+
 VERSAO = "2.1.1"
 
 # ── log ──────────────────────────────────────────────────────────────────────
@@ -258,7 +269,7 @@ def transcrever_gpu(audio, lingua):
     lote = max(1, int(CFG["batch_size"]))
     while True:
         try:
-            return _modelo.transcribe(audio, batch_size=lote, language=lingua)
+            return _modelo.transcribe(audio, batch_size=lote, language=lingua, task="transcribe")  # nunca traduzir; e o whisperx le a task errada ao trocar de idioma
         except RuntimeError as e:
             if "out of memory" not in str(e).lower():
                 raise
@@ -345,6 +356,9 @@ def transcrever(caminho: str, nivel: str, lingua: str | None, glossario, etapa=l
         with _gpu_lock:
             etapa("transcrevendo")
             com_prompt(montar_prompt(gterms))
+            if lingua == "auto":  # Transcritor: o video pode estar em qualquer idioma; fixar "pt" faz o Whisper traduzir
+                lingua = _modelo.detect_language(audio)
+                log.info("Idioma detectado: %s", lingua)
             r = transcrever_gpu(audio, lingua or CFG.get("language") or None)
             lang = r.get("language") or lingua or "pt"
             etapa("alinhando")
@@ -537,8 +551,6 @@ def legendar_video(job: dict, etapa) -> dict:
     fps = max(1, round(meta["fps"]))
     leg = gerar_legendas({"words": palavras_da_transcricao(trans)}, job["efeito"], fps=fps,
                          largura_video=meta["width"], altura_video=meta["height"], rosto=job.get("rosto"), cores=cores)
-    if meta["height"] <= meta["width"]:
-        leg["layout_check"]["warnings"].append("O vídeo não é vertical: as regras de área segura são de Reels/TikTok (9:16).")
     return {"video": meta, "effect": job["efeito"], "transcription": trans, "legendas": leg, "colors": cores}
 
 
@@ -927,7 +939,7 @@ def legendas_video():
     else:
         return jsonify({"error": "Mande o vídeo (campo video) ou o caminho dele (path)."}), 400
     jid = novo_job("legenda", {"audio": caminho, "manter_origem": manter, "efeito": efeito, "rosto": rosto,
-                               "lingua": dados.get("language") or None, "glossario": ler_glossario(),
+                               "lingua": dados.get("language") or "auto", "glossario": ler_glossario(),
                                "comp_name": Path(caminho).stem if manter else (request.files["video"].filename or "")})
     return jsonify({"job_id": jid, "status": "queued"})
 
@@ -962,9 +974,15 @@ def salvar_fila() -> None:
     with _cv:
         prontos = [enxugar(j) for j in JOBS.values() if j.get("tipo") == "legenda" and j["status"] in ("done", "error")]
     with _fila_lock:
-        tmp = ARQ_FILA.with_suffix(".tmp")
-        tmp.write_text(json.dumps(prontos, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, ARQ_FILA)
+        try:
+            # a pasta fica no %TEMP%: uma limpeza do Windows (ou da Central) pode apaga-la com o servidor rodando
+            ARQ_FILA.parent.mkdir(parents=True, exist_ok=True)
+            tmp = ARQ_FILA.with_suffix(".tmp")
+            tmp.write_text(json.dumps(prontos, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, ARQ_FILA)
+        except OSError:
+            # nao salvar a fila nao pode derrubar o trabalhador nem marcar como erro um video que ficou pronto
+            log.exception("Nao consegui salvar a fila de legendas")
 
 
 def enxugar(j: dict) -> dict:
@@ -1014,7 +1032,7 @@ def carregar_fila() -> None:
 
 def criar_job_legenda(caminho: str, efeito: str, lingua=None, rosto=None) -> str:
     return novo_job("legenda", {"audio": caminho, "manter_origem": True, "efeito": efeito, "rosto": rosto,
-                                "lingua": lingua, "glossario": ler_glossario(), "comp_name": Path(caminho).stem})
+                                "lingua": lingua or "auto", "glossario": ler_glossario(), "comp_name": Path(caminho).stem})
 
 
 @app.get("/legendas/fila")
@@ -1098,6 +1116,7 @@ def legendas_thumb(jid):
     destino = THUMBS / f"{jid}.jpg"
     with _thumb_lock:  # um ffmpeg por vez; quem chega depois ja acha o arquivo pronto
         if not (destino.is_file() and destino.stat().st_size):
+            THUMBS.mkdir(parents=True, exist_ok=True)  # o %TEMP% pode ter sido limpo com o servidor rodando
             tmp = THUMBS / f"{jid}.{uuid.uuid4().hex[:6]}.jpg"
             for t in ("1", "0"):  # video com menos de 1 s: primeiro quadro
                 r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", t, "-i", j["audio"], "-frames:v", "1",

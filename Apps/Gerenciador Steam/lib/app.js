@@ -5,6 +5,7 @@ import path from 'node:path';
 import { amostrar, filtrar, juntar, juntarLocal, limparFiltro, sortear } from './biblioteca.js';
 import * as botPadrao from './bot.js';
 import { aplicarConfig, configPublica } from './config.js';
+import * as instaladorPadrao from './instalar.js';
 import * as steamPadrao from './steam.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -59,7 +60,7 @@ export function postPermitido(req, port) {
   return req.headers['x-gs'] === '1' && [`http://127.0.0.1:${port}`, `http://localhost:${port}`].includes(origin);
 }
 
-export function createApp({ root, port, armazem, local = async () => ({ conta: null, instalados: new Set() }), steam = steamPadrao, bot = botPadrao, log = () => {}, encerrar = () => {}, fetchImpl = fetch }) {
+export function createApp({ root, port, armazem, local = async () => ({ conta: null, instalados: new Set() }), steam = steamPadrao, bot = botPadrao, instalador = instaladorPadrao, log = () => {}, encerrar = () => {}, fetchImpl = fetch }) {
   const pub = path.join(root, 'public');
   let pc = { conta: null, instalados: new Set() };
   const lendoLocal = local()
@@ -166,6 +167,21 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
       const inst = pc.instalados || new Set();
       const lista = filtrar(biblioteca().jogos.map((j) => ({ ...j, instalado: inst.has(j.appid) })), filtro);
       return json(res, 200, { roleta: { filtro }, candidatos: lista.length, sorteado: sortear(lista), amostra: amostrar(lista, 60).map((j) => j.appid) });
+    }
+    if (rota === '/api/bibliotecas' && !post) {
+      await lendoLocal;
+      return json(res, 200, { bibliotecas: instalador.bibliotecas(pc.pasta) });
+    }
+    if (rota === '/api/instalar' && post) {
+      await lendoLocal;
+      const corpo = await lerCorpo(req);
+      const appid = Number(corpo.appid);
+      const jogo = biblioteca().jogos.find((j) => j.appid === appid);
+      if (!jogo) return json(res, 404, { erro: 'Esse jogo não está na sua biblioteca.' });
+      const r = await instalador.instalar({ pastaSteam: pc.pasta, appid, nome: jogo.nome, biblioteca: corpo.biblioteca, fecharSteam: corpo.fecharSteam === true });
+      if (r.erro) return json(res, 400, r);
+      if (r.ok) log(`Instalando ${appid} em ${r.biblioteca || 'biblioteca existente'}`);
+      return json(res, 200, r);
     }
     if (rota === '/api/admin/shutdown' && post) {
       json(res, 200, { ok: true });

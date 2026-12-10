@@ -43,7 +43,17 @@ const projetos = [
   { ...app("faixas", "Gravador de Chamadas", "🎧", "ferramenta", 235, 47835), native: "gravacao" },
   { ...app("limpeza", "Otimizador", "🧹", "ferramenta", 140), native: "limpeza" },
   app("remote", "Controle pelo Celular", "📱", "ferramenta", 280),
+  app("analisador-pc", "Monitor do PC", "🩺", "ferramenta", 160),
+  app("buscador-vagas", "Radar de Vagas", "💼", "ferramenta", 45),
+  app("screenshare", "Transmitir Tela", "🖥️", "ferramenta", 190),
+  app("gerenciador-steam", "Biblioteca Steam", "🎮", "ferramenta", 260),
 ];
+const TIPOS_SIM: Record<string, string> = {
+  aewhisper: "Legendas animadas para Reels", baixador: "Download Tool", faixas: "Vozes do Discord em faixas do OBS",
+  limpeza: "Manutenção do Windows", remote: "PC pelo celular", "analisador-pc": "Peças, gargalo e upgrades",
+  "buscador-vagas": "Vagas de design e vídeo", screenshare: "Tela pela internet", "gerenciador-steam": "Roleta da biblioteca",
+};
+for (const p of projetos) p.kind = TIPOS_SIM[p.id] ?? "";
 
 /** Servidores locais dos apps (`local_http`): AeWhisper na 5000. */
 import exemploLegendas from "./exemploLegendas.json";
@@ -105,7 +115,7 @@ function servidorSimulado({ port, method, path, body }: { port: number; method: 
         fatiar: { ativo: true, rodando: true, partes: 2, proximoEmMs: 312_000, cadaMinutos: 15, esperarSilencioSeg: 10, porTamanhoGB: 0, modo: "gravacao", cortarExtras: true, gravando: true },
         sessao: { ativa: true, extras: [], graves: 0 },
         pessoas: [
-          { id: "1", nome: "Ana", db: 0, faixa: 2, estado: "ouvido" },
+          { id: "1", nome: "Leo", db: 0, faixa: 2, estado: "ouvido" },
           { id: "2", nome: "Ana", db: -3.5, faixa: 3, canal: "L", estado: "falando" },
         ],
         faixas: { livres: [4, 5], total: 4 },

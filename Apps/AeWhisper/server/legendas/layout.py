@@ -5,7 +5,9 @@
 - Fonte 48..140 px; margem lateral 40 px (largura util 1000); linha larga demais -> fonte menor.
 - Ate 3 palavras por linha (modo palavra) ou 5 (modo linha). Contorno/sombra: +8 px de folga.
 - Supersize/Scale Up: no centro da area util livre.
-Em outra resolucao tudo escala por altura/1920 (largura por largura/1080).
+Em outra resolucao 9:16 tudo escala por altura/1920. Fora do vertical (horizontal 16:9, quadrado 1:1 do
+Instagram) a escala e a mesma nos dois eixos (nada de esticar) e a legenda vai para a base, como legenda de filme:
+nao ha botoes de Reels/TikTok por cima e o rosto costuma ocupar o meio do quadro.
 """
 import re
 from pathlib import Path
@@ -24,6 +26,9 @@ PAUSA_QUEBRA = 0.35  # silencio maior que isso comeca outra tela
 ENTRELINHA = 1.15
 ROSTO_PADRAO = (0, 700)
 DISTANCIA_DO_ROSTO = 50
+LIMITE_VERTICAL = 0.7  # largura/altura abaixo disso e vertical (9:16 = 0,56; 4:5 = 0,8 ja conta como "nao vertical")
+AUMENTO_FORA_DO_VERTICAL = 1.35  # tela mais baixa: a fonte relativa a altura sobe para ler bem no feed
+TOPO_FORA, BASE_FORA = 0.08, 0.10  # fracoes da altura livres em cima e embaixo fora do vertical
 
 # Fontes para medir o texto: as do Buscador de Vagas (woff2) se o FreeType ler, senao as do Windows.
 _PASTA_FONTES = Path(__file__).resolve().parents[3] / "Buscador de Vagas" / "public" / "fontes"
@@ -156,15 +161,23 @@ def gerar_legendas(transcricao: dict, efeito: str, fps: int = 30, largura_video:
     tx, lay = preset["texto"], preset["layout"]
     if cores:
         tx = aplicar_cores(tx, cores)
-    ex, ey = largura_video / REF_L, altura_video / REF_A
+    vertical = largura_video / max(1, altura_video) < LIMITE_VERTICAL
+    # escala unica: o layout e calculado num quadro de referencia com a MESMA proporcao do video
+    esc = min(largura_video / REF_L, altura_video / REF_A) * (1 if vertical else AUMENTO_FORA_DO_VERTICAL)
+    ref_l, ref_a = largura_video / esc, altura_video / esc
+    ex = ey = esc
     palavras = [dict(w, word=str(w["word"]).strip()) for w in transcricao.get("words", []) if str(w.get("word", "")).strip()]
     palavras.sort(key=lambda w: w["start"])
 
-    rosto_ref = ROSTO_PADRAO if rosto is None else (rosto[0] / ey, rosto[1] / ey)
-    y_min = max(TOPO, rosto_ref[1] + DISTANCIA_DO_ROSTO) if rosto_ref[1] > TOPO else TOPO
-    y_max = REF_A - BASE
+    if vertical:
+        topo_seguro, y_max = TOPO, ref_a - BASE
+        rosto_ref = ROSTO_PADRAO if rosto is None else (rosto[0] / ey, rosto[1] / ey)
+    else:
+        topo_seguro, y_max = ref_a * TOPO_FORA, ref_a * (1 - BASE_FORA)
+        rosto_ref = (0, 0) if rosto is None else (rosto[0] / ey, rosto[1] / ey)  # sem rosto informado: so a base
+    y_min = max(topo_seguro, rosto_ref[1] + DISTANCIA_DO_ROSTO) if rosto_ref[1] > topo_seguro else topo_seguro
     folga = FOLGA_EFEITO if (tx.get("contorno") or tx.get("sombra")) else 0
-    util = REF_L - 2 * MARGEM - 2 * folga
+    util = ref_l - 2 * MARGEM - 2 * folga
     avisos: list[str] = []
     if y_min >= y_max - FONTE_MIN:
         avisos.append("rosto ocupa quase toda a área útil: legenda encostada na base segura")
@@ -194,16 +207,18 @@ def gerar_legendas(transcricao: dict, efeito: str, fps: int = 30, largura_video:
             alt = max(_tam_palavra(w, tx, tam) for w in lin) * ENTRELINHA
             medidas.append((lin, textos, tam, larg, alt, n_lin))
         altura_bloco = sum(m[4] for m in medidas)
-        if lay.get("centro"):
+        if not vertical and not lay.get("centro"):
+            centro = y_max - folga - altura_bloco / 2  # encostada na base (com a folga do contorno), como legenda de filme
+        elif lay.get("centro"):
             centro = (y_min + y_max) / 2
         else:
             centro = y_min + (y_max - y_min) * 0.3  # terco superior da area livre, longe dos botoes
-        topo = max(y_min, min(centro - altura_bloco / 2, y_max - altura_bloco))
+        topo = max(y_min, min(centro - altura_bloco / 2, y_max - altura_bloco - (0 if vertical else folga)))
         y = topo
         indice = 0
         for lin, textos, tam, larg, alt, n_lin in medidas:
             cy = y + alt / 2
-            x = REF_L / 2 - larg / 2
+            x = ref_l / 2 - larg / 2
             espaco = largura(" ", tx["fonte"], tam)
             cor_linha = tx["cores_linhas"][n_lin % len(tx["cores_linhas"])] if tx.get("cores_linhas") else tx["cor"]
             for w, t in zip(lin, textos):
@@ -255,7 +270,7 @@ def gerar_legendas(transcricao: dict, efeito: str, fps: int = 30, largura_video:
             y += alt
 
     sobre_rosto = any(c["_caixa"][1] < rosto_ref[1] and c["_caixa"][3] > rosto_ref[0] for c in saida)
-    fora = any(c["_caixa"][0] < MARGEM - 0.5 or c["_caixa"][2] > REF_L - MARGEM + 0.5 or c["_caixa"][1] < TOPO or c["_caixa"][3] > y_max
+    fora = any(c["_caixa"][0] < MARGEM - 0.5 or c["_caixa"][2] > ref_l - MARGEM + 0.5 or c["_caixa"][1] < topo_seguro - 0.5 or c["_caixa"][3] > y_max
                for c in saida)
     for c in saida:
         del c["_caixa"]

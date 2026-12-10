@@ -7,6 +7,7 @@ import "@fontsource-variable/roboto-flex/full.css";
 import "./styles/base.css";
 import "./styles/melhorias.css";
 import "./styles/padrao.css";
+import "./styles/tokens.css"; // design system v2: por ultimo, redefine os tokens
 import App from "./App";
 import { TemaVisualProvider } from "./lib/temaVisual";
 import { aplicarTemaSalvo } from "./lib/tema";

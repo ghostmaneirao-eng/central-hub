@@ -108,3 +108,12 @@
 
 /* foco do teclado igual em todas as paginas */
 :focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }
+
+/* Design system v2 da Central (2026-12-09): mesmos tokens de ui/src/styles/tokens.css */
+:root {
+  --azul: #4c8dff;
+  --azul-escuro: #2f6feb;
+  --azul-fundo: #1f5ad6;
+  --esp-1: 4px; --esp-2: 8px; --esp-3: 12px; --esp-4: 16px; --esp-5: 24px; --esp-6: 32px; --esp-7: 48px; --esp-8: 64px;
+  --raio-sm: 6px; --raio-md: 10px; --raio-lg: 14px; --raio-xl: 20px; --raio-pilula: 999px;
+}

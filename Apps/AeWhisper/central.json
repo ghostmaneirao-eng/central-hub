@@ -24,9 +24,7 @@
     "dirs": [
       "%APPDATA%\\AeWhisper"
     ],
-    "files": [
-      "C:\\Program Files\\Adobe\\Adobe After Effects 2026\\Support Files\\Scripts\\ScriptUI Panels\\AeWhisper.jsx"
-    ],
+    "files": [],
     "run_values": [],
     "pip": [],
     "ollama": [],
@@ -45,18 +43,12 @@
     "tasks": []
   },
   "keep": [
-    "Cache de modelos do Hugging Face (pode ser usado por outros apps)",
-    "After Effects"
+    "Cache de modelos do Hugging Face (pode ser usado por outros apps)"
   ],
   "iface": {
-    "status": "nao",
-    "stack": "só API (Flask/Waitress) + painel dentro do After Effects",
-    "ideas": [
-      "Criar o Painel do servidor na Central: status do /health, GPU, modelo carregado e tamanho da fila.",
-      "Lista de jobs ao vivo (/jobs) com progresso animado e botões pausar e retomar (/queue/pause e /queue/resume).",
-      "Log ao vivo e aviso de sucesso (receita toast do transitions.dev) quando uma legenda terminar.",
-      "Aba de correções aprendidas (/learn) com busca, edição e exclusão."
-    ]
+    "status": "sim",
+    "stack": "Flask/Waitress + painel nativo na Central (fluxo de vídeos e editor com prévia)",
+    "ideas": []
   },
   "tips": [
     {
@@ -65,23 +57,13 @@
       "note": "Verificado: só há um torch (2.5.1+cu121); o peso vem do CUDA, não de duplicata."
     },
     {
-      "text": "server_dir.txt guardava um caminho errado (server\\server): o painel deveria achar o servidor por caminho relativo ao AeWhisper.jsx.",
-      "done": true,
-      "note": "Caminho corrigido para Apps\\AeWhisper\\server."
-    },
-    {
-      "text": "Criar `node tools/build.js --install` que já copia o AeWhisper.jsx para a pasta ScriptUI Panels do After Effects.",
-      "done": true,
-      "note": "Pronto: node tools/build.js --install."
-    },
-    {
       "text": "Rotacionar server.log e learned_corrections.json.bak automaticamente (manter só os 3 últimos).",
       "done": true,
       "note": "Limpar da Central remove server.log e .bak."
     }
   ],
   "pacote": {
-    "versao": "1.7.1",
+    "versao": "1.9.0",
     "requer": [
       "python>=3.10"
     ],
@@ -99,7 +81,8 @@
       "server/install_log.txt"
     ],
     "privado": [
-      "server/learned_corrections.json", "server/legendas/presets_usuario",
+      "server/learned_corrections.json",
+      "server/legendas/presets_usuario",
       "server/server_config.json"
     ],
     "aviso": "O AeWhisper baixa modelos de IA de legenda (gigabytes) na primeira execucao."

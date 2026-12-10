@@ -19,3 +19,5 @@
 # dados do usuario do AeWhisper/Transcritor: nao vao para o repositorio
 /Apps/AeWhisper/server/learned_corrections.json
 /Apps/AeWhisper/server/legendas/presets_usuario/
+# historico de downloads do usuario
+/Apps/Baixador de Video/historico.json
