@@ -41,5 +41,48 @@ class Baixador(unittest.TestCase):
                 b.CONFIG_PATH = antes
 
 
+
+class Ponte(unittest.TestCase):
+    def setUp(self):
+        import central_bridge as cb
+        self.cb = cb
+        self.d = tempfile.mkdtemp()
+        self.antes = b.HISTORY_PATH
+        b.HISTORY_PATH = os.path.join(self.d, "h.json")
+
+    def tearDown(self):
+        b.HISTORY_PATH = self.antes
+
+    def test_historico_com_varias_threads_nao_perde_registro(self):
+        import threading
+        ts = [threading.Thread(target=self.cb.registrar_historico, args=(f"u{i}", {"title": str(i), "path": "", "kind": "video", "when": i}))
+              for i in range(12)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(len(b.load_history()), 12)
+        self.assertFalse(os.path.exists(b.HISTORY_PATH + ".lock"))
+
+    def test_historico_marca_arquivo_apagado(self):
+        arq = os.path.join(self.d, "v.mp4")
+        with open(arq, "wb") as f:
+            f.write(b"x" * 5)
+        self.cb.registrar_historico("a", {"title": "a", "path": arq, "kind": "video", "when": 2})
+        self.cb.registrar_historico("b", {"title": "b", "path": arq + "x", "kind": "video", "when": 1})
+        itens = {i["url"]: i for i in self.cb.resp_history()["items"]}
+        self.assertEqual((itens["a"]["exists"], itens["a"]["size"]), (True, 5))
+        self.assertEqual((itens["b"]["exists"], itens["b"]["size"]), (False, 0))
+
+    def test_servidor_so_responde_com_cabecalho(self):
+        import json
+        import urllib.error
+        import urllib.request
+        porta = self.cb.servir({})
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(f"http://127.0.0.1:{porta}/history", timeout=5)
+        r = urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{porta}/history", headers={"X-AEW-Client": "t"}), timeout=5)
+        self.assertEqual(json.loads(r.read())["ev"], "history")
+
 if __name__ == "__main__":
     unittest.main()

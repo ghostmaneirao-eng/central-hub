@@ -182,6 +182,11 @@ async fn despachar(app: AppHandle<Wry>, grupo: &str, req: Value) -> Resp {
             bloqueante(move || a.lixeira(&c, &projeto::para_lixeira)).await??;
             Ok(Value::Null)
         }
+        ("storage", "arm_restaurar") => {
+            let c: String = arg(&req, "caminho")?;
+            bloqueante(move || armazenamento::restaurar(&c)).await??;
+            Ok(Value::Null)
+        }
         ("storage", "arm_programas") => {
             let a = arm(&app);
             json(bloqueante(move || armazenamento::programas(&a)).await??)

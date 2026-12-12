@@ -27,6 +27,8 @@ const CSP = [
 ].join('; ');
 
 const INTERVALO_BUSCA = 2 * 60 * 1000;
+const BUSCA_AUTOMATICA = 3 * 60 * 60 * 1000; // sozinho, de 3 em 3 horas (com o app aberto)
+export const STATUS = ['salva', 'candidatei', 'entrevista', 'resposta', 'descartada', ''];
 const MAX_VAGAS = 400;
 
 function cabecalhos(res, extra = {}) {
@@ -76,23 +78,49 @@ export function postPermitido(req, port) {
   return req.headers['x-bv'] === '1' && [`http://127.0.0.1:${port}`, `http://localhost:${port}`].includes(origin);
 }
 
-export function createApp({ root, armazem, port, log = () => {}, fetchImpl = fetch, prepararImpl = preparar, encerrar = () => {}, gerarPdfImpl, abrirPastaImpl }) {
+export function createApp({ root, armazem, port, log = () => {}, fetchImpl = fetch, prepararImpl = preparar, encerrar = () => {}, gerarPdfImpl, abrirPastaImpl, automatico = false }) {
   const cvRotas = createRotasCv({ root, armazem, port, json, cabecalhos, ...(gerarPdfImpl ? { gerarPdfImpl } : {}), ...(abrirPastaImpl ? { abrirPastaImpl } : {}) });
   const pub = path.join(root, 'public');
   let buscando = false;
   let ultimaBusca = 0;
   let avisos = [];
   const preparando = new Set();
+  let alertas = []; // ids de vagas boas (nota 70+) que chegaram na ultima busca automatica
+  // nota em cache: so recalcula quando o perfil ou o texto da vaga mudam (a pagina consulta de 2 em 2 s nas buscas)
+  const cacheNota = new Map();
+  let chavePerfil = '';
+  function analisar(v, perfil) {
+    const kp = JSON.stringify([perfil.habilidades, perfil.nivel, perfil.preferencias]);
+    if (kp !== chavePerfil) {
+      cacheNota.clear();
+      chavePerfil = kp;
+    }
+    const k = `${v.id}|${v.titulo}|${(v.descricao || '').length}|${v.local}|${v.regime}|${v.nivel}`;
+    let a = cacheNota.get(k);
+    if (!a) {
+      a = avaliar(v, perfil);
+      cacheNota.set(k, a);
+    }
+    return a;
+  }
 
   function estado() {
     const perfil = armazem.perfil();
     const vagas = armazem
       .vagas()
       .filter((v) => v.status !== 'descartada')
-      .map((v) => ({ ...v, analise: avaliar(v, perfil) }))
+      .map((v) => ({ ...v, analise: analisar(v, perfil) }))
       .sort((a, b) => b.analise.nota - a.analise.nota);
+    const umDia = Date.now() - 86400000;
     return {
       perfil: { ...perfil, temCurriculo: Boolean(perfil.curriculo.trim()) },
+      resumo: {
+        novasHoje: vagas.filter((v) => v.encontradaEm && Date.parse(v.encontradaEm) > umDia).length,
+        combinam: vagas.filter((v) => v.analise.nota >= 70 && !v.status).length,
+        andamento: vagas.filter((v) => ['candidatei', 'entrevista'].includes(v.status)).length,
+      },
+      proximaBusca: ultimaBusca ? ultimaBusca + INTERVALO_BUSCA : 0,
+      alertas,
       vagas,
       lacunas: lacunasGerais(vagas.filter((v) => v.analise.nota >= 40)),
       links: Object.fromEntries(TERMOS_PT.map((t) => [t, linksDeBusca(t, perfil.preferencias.cidade)])),
@@ -104,16 +132,23 @@ export function createApp({ root, armazem, port, log = () => {}, fetchImpl = fet
     };
   }
 
+  /** Junta e grava; devolve os ids que nao existiam (a contagem de "novas" nao pode usar o tamanho da lista,
+   * que fica no limite de MAX_VAGAS e troca antigas por novas). */
   function guardar(novas) {
+    const antes = new Set(armazem.vagas().map((v) => v.id));
+    const agora = new Date().toISOString();
     const todas = juntar(armazem.vagas(), novas);
+    for (const v of todas) if (!antes.has(v.id) && !v.encontradaEm) v.encontradaEm = agora;
     todas.sort((a, b) => String(b.publicada || '').localeCompare(String(a.publicada || '')));
     // as que o usuario mexeu (salvou, preparou, candidatou) nunca saem
     const mexidas = todas.filter((v) => v.status || v.preparo);
     const resto = todas.filter((v) => !(v.status || v.preparo)).slice(0, Math.max(0, MAX_VAGAS - mexidas.length));
-    armazem.salvarVagas([...mexidas, ...resto]);
+    const gravadas = [...mexidas, ...resto];
+    armazem.salvarVagas(gravadas);
+    return gravadas.filter((v) => !antes.has(v.id)).map((v) => v.id);
   }
 
-  async function buscar() {
+  async function buscar({ sozinho = false } = {}) {
     if (buscando) return { ok: false, erro: 'Já estou buscando.' };
     const falta = ultimaBusca + INTERVALO_BUSCA - Date.now();
     if (falta > 0) return { ok: false, erro: `Busquei há pouco. Tente de novo em ${Math.ceil(falta / 1000)} s (para não sobrecarregar os sites).` };
@@ -121,11 +156,14 @@ export function createApp({ root, armazem, port, log = () => {}, fetchImpl = fet
     try {
       const r = await buscarTudo({ fetchImpl, log });
       avisos = r.avisos;
-      const antes = armazem.vagas().length;
-      guardar(r.vagas);
+      const ids = new Set(guardar(r.vagas));
       ultimaBusca = Date.now();
-      const novas = armazem.vagas().length - antes;
-      log(`Busca: ${r.vagas.length} encontradas, ${novas} novas.`, 'ok');
+      const novas = ids.size;
+      if (sozinho) {
+        const perfil = armazem.perfil();
+        alertas = armazem.vagas().filter((v) => ids.has(v.id) && analisar(v, perfil).nota >= 70).map((v) => v.id);
+      }
+      log(`Busca${sozinho ? ' automática' : ''}: ${r.vagas.length} encontradas, ${novas} novas.`, 'ok');
       return { ok: true, encontradas: r.vagas.length, novas };
     } finally {
       buscando = false;
@@ -159,6 +197,10 @@ export function createApp({ root, armazem, port, log = () => {}, fetchImpl = fet
       return encerrar();
     }
     if (await cvRotas.post(res, rota, corpo)) return;
+    if (rota === '/api/alertas/visto') {
+      alertas = [];
+      return json(res, 200, { ok: true });
+    }
     if (rota === '/api/buscar') {
       const r = await buscar();
       return json(res, r.ok ? 200 : 429, r);
@@ -181,11 +223,13 @@ export function createApp({ root, armazem, port, log = () => {}, fetchImpl = fet
     }
     const m = rota.match(/^\/api\/vagas\/([a-z0-9]+)\/(status|preparar)$/);
     if (m && m[2] === 'status') {
-      const status = ['salva', 'candidatei', 'descartada', ''].includes(corpo.status) ? corpo.status : null;
+      const status = STATUS.includes(corpo.status) ? corpo.status : null;
       if (status === null) return json(res, 400, { erro: 'Status inválido.' });
       const v = mudarVaga(m[1], (x) => {
         x.status = status;
-        if (status === 'candidatei') x.candidatouEm = new Date().toISOString();
+        x.statusEm = new Date().toISOString();
+        if (status === 'candidatei' && !x.candidatouEm) x.candidatouEm = x.statusEm;
+        if (!status) delete x.candidatouEm;
       });
       return v ? json(res, 200, { ok: true }) : json(res, 404, { erro: 'Vaga não encontrada.' });
     }
@@ -221,6 +265,13 @@ export function createApp({ root, armazem, port, log = () => {}, fetchImpl = fet
       res.writeHead(200);
       res.end(buf);
     });
+  }
+
+  if (automatico) {
+    const t = setInterval(() => {
+      if (armazem.perfil().curriculo.trim()) buscar({ sozinho: true }).catch((e) => log('Busca automática falhou: ' + e.message, 'warn'));
+    }, BUSCA_AUTOMATICA);
+    t.unref?.();
   }
 
   return (req, res) => {

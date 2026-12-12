@@ -26,6 +26,23 @@ interface IAudioMeterInformation {
   int GetPeakValue(out float peak);
 }
 
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int RegisterControlChangeNotify(IntPtr n);
+  int UnregisterControlChangeNotify(IntPtr n);
+  int GetChannelCount(out uint c);
+  int SetMasterVolumeLevel(float db, ref Guid ctx);
+  int SetMasterVolumeLevelScalar(float v, ref Guid ctx);
+  int GetMasterVolumeLevel(out float db);
+  int GetMasterVolumeLevelScalar(out float v);
+  int SetChannelVolumeLevel(uint ch, float db, ref Guid ctx);
+  int SetChannelVolumeLevelScalar(uint ch, float v, ref Guid ctx);
+  int GetChannelVolumeLevel(uint ch, out float db);
+  int GetChannelVolumeLevelScalar(uint ch, out float v);
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
+  int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+}
+
 public static class Ctx {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
@@ -50,6 +67,21 @@ public static class Ctx {
     if (GetWindowRect(h, out r) && GetMonitorInfo(m, ref mi)) {
       fs = r.L <= mi.rcMonitor.L && r.T <= mi.rcMonitor.T && r.R >= mi.rcMonitor.R && r.B >= mi.rcMonitor.B;
     }
+  }
+
+  // volume do dispositivo padrao (0..1) e se esta no mudo: o celular desenha a barra de volume
+  public static float Volume(out bool mute) {
+    mute = false;
+    try {
+      IMMDeviceEnumerator e = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+      IMMDevice d; e.GetDefaultAudioEndpoint(0, 1, out d);
+      Guid iid = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
+      object o; d.Activate(ref iid, 23, IntPtr.Zero, out o);
+      IAudioEndpointVolume v = (IAudioEndpointVolume)o;
+      float n; v.GetMasterVolumeLevelScalar(out n); v.GetMute(out mute);
+      Marshal.ReleaseComObject(v); Marshal.ReleaseComObject(d); Marshal.ReleaseComObject(e);
+      return n;
+    } catch { return -1; }
   }
 
   // maior pico de áudio saindo agora pelo dispositivo padrão (0..1): "tem som tocando?"
@@ -89,7 +121,8 @@ while ($true) {
     }
   } catch { }
 
-  $o = [ordered]@{ proc = $pn; title = $title; fs = $fs; ct = $ct; edit = $edit; peak = [math]::Round([Ctx]::Peak(), 4) }
+  $mudo = $false; $vol = [Ctx]::Volume([ref]$mudo)
+  $o = [ordered]@{ proc = $pn; title = $title; fs = $fs; ct = $ct; edit = $edit; peak = [math]::Round([Ctx]::Peak(), 4); vol = [math]::Round($vol, 3); mute = $mudo }
   [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress))
   [Console]::Out.Flush()
   Start-Sleep -Milliseconds 400

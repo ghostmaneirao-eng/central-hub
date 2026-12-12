@@ -1,10 +1,11 @@
-// Analisador PC — servidor (1.2.0). node server.js [--open]   (porta 47850 ou PORT)
+// Analisador PC — servidor. node server.js [--open]   (porta 47850 ou PORT)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp, createArmazem } from './lib/app.js';
 import { lerInventarioBruto, normalizar } from './lib/coleta.js';
+import { createProcessos } from './lib/processos.js';
 import { createSensores } from './lib/sensores.js';
 import { testeCpu, testeDisco, testeRam } from './lib/testes.js';
 
@@ -24,6 +25,7 @@ const app = createApp({
   port,
   log,
   sensores,
+  processos: createProcessos(),
   armazem: createArmazem(path.join(root, 'dados'), catalogoBase),
   inventario: async () => normalizar(await lerInventarioBruto()),
   testes: { cpu: testeCpu, ram: testeRam, disco: testeDisco },

@@ -105,7 +105,6 @@ export const daArea = (v) => /design|motion|v[ií]deo|video|editor|edi[cç][aã]
 
 /** Links das buscas prontas nos sites que nao permitem coleta. */
 export function linksDeBusca(termo = 'motion designer', cidade = '') {
-  cidade = cidade || 'Brasil';
   const q = encodeURIComponent(termo);
   const slug = termo
     .normalize('NFD')
@@ -121,8 +120,8 @@ export function linksDeBusca(termo = 'motion designer', cidade = '') {
     { site: 'Vagas.com', url: `https://www.vagas.com.br/vagas-de-${slug}` },
     { site: 'Trampos', url: `https://trampos.co/oportunidades?tr=${q}` },
     { site: 'Gupy (no site)', url: `https://portal.gupy.io/job-search/term=${q}` },
-    { site: `${cidade} no LinkedIn`, url: `https://www.linkedin.com/jobs/search/?keywords=${q}&location=${encodeURIComponent(cidade)}` },
-  ];
+    cidade ? { site: `${cidade} no LinkedIn`, url: `https://www.linkedin.com/jobs/search/?keywords=${q}&location=${encodeURIComponent(cidade)}` } : null,
+  ].filter(Boolean);
 }
 
 /**

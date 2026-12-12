@@ -1,8 +1,9 @@
-// Conversa com o servidor do AeWhisper (Flask na porta 5000) pelo `local_http` da Central
-// e com o After Effects pela ponte do servidor (`lm`).
+// Conversa com o servidor do Transcritor (Flask na porta 5000) pelo `local_http` da Central.
 import { direto } from "../../api";
 
 const PORTA = 5000;
+/** Endereco para <img>/<video> (o CSP da Central libera so este para midia). */
+export const URL_SERVIDOR = `http://127.0.0.1:${PORTA}`;
 
 /** Chama o servidor; em erro HTTP usa a mensagem `error` do corpo quando houver. */
 export async function servidor<T = Record<string, unknown>>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
@@ -10,18 +11,6 @@ export async function servidor<T = Record<string, unknown>>(metodo: string, cami
   const js = JSON.parse(r.body || "{}");
   if (r.status >= 400) throw new Error(js.error ?? `HTTP ${r.status}`);
   return js as T;
-}
-
-/** Pede algo ao painel do After (CEP) pela fila da ponte e espera ate 25 s pela resposta. */
-export async function pedirAoAfter<T extends { erro?: string }>(tipo: string, payload: Record<string, unknown> = {}): Promise<T> {
-  const { id } = await servidor<{ id: string }>("POST", "/bridge/request", { type: tipo, payload });
-  const fim = Date.now() + 25_000;
-  while (Date.now() < fim) {
-    await new Promise((ok) => setTimeout(ok, 450));
-    const r = await servidor<{ status: string; result?: T }>("GET", `/bridge/request/${id}`);
-    if (r.status === "done") return r.result ?? ({ erro: "O After não respondeu." } as T);
-  }
-  throw new Error("O After não respondeu. Ele está aberto com o painel AeWhisper?");
 }
 
 export const palavras = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;

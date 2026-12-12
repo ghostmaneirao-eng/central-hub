@@ -124,6 +124,28 @@ def vram_livre_gb():
     return None
 
 
+TAMANHO_MODELO_GB = {"large-v3": 3.1, "medium": 1.5, "small": 0.5, "base": 0.15, "tiny": 0.08}
+
+
+def vigiar_download(tamanho: str) -> None:
+    """Primeiro uso: o modelo (GBs) baixa em silencio. Mede a pasta do cache para a Central mostrar o progresso."""
+    pasta = Path(os.environ.get("HF_HUB_CACHE") or Path.home() / ".cache" / "huggingface" / "hub") / f"models--Systran--faster-whisper-{tamanho}"
+    if any(pasta.glob("snapshots/*/model.bin")):
+        return
+    total = TAMANHO_MODELO_GB.get(tamanho, 1.0)
+
+    def medir():
+        while not ESTADO["model_loaded"] and not ESTADO["erro_modelo"]:
+            try:
+                feito = sum(p.stat().st_size for p in pasta.rglob("*") if p.is_file()) / 1024 ** 3
+            except OSError:
+                feito = 0
+            ESTADO["baixando"] = {"modelo": tamanho, "feito_gb": round(feito, 2), "total_gb": total}
+            time.sleep(1.5)
+        ESTADO["baixando"] = None
+    threading.Thread(target=medir, daemon=True).start()
+
+
 def carregar_modelo() -> None:
     global _whisperx, _torch, _modelo
     try:
@@ -132,6 +154,12 @@ def carregar_modelo() -> None:
         _torch, _whisperx = torch, whisperx
         dev = "cuda" if torch.cuda.is_available() else "cpu"
         ESTADO["device"] = dev
+        if dev == "cuda":
+            try:
+                ESTADO["gpu"] = torch.cuda.get_device_name(0)
+                ESTADO["vram_total"] = round(torch.cuda.get_device_properties(0).total_memory / 1024 ** 3, 1)
+            except Exception:  # noqa: BLE001
+                pass
         tamanho = CFG["model_size"]
         if dev == "cuda" and CFG.get("auto_downgrade"):
             livre = vram_livre_gb() or 0
@@ -145,6 +173,7 @@ def carregar_modelo() -> None:
                 ESTADO["auto_ajustado"] = True
         tipo = CFG["compute_type"] if dev == "cuda" else "int8"
         log.info("Carregando modelo %s em %s (%s)...", tamanho, dev, tipo)
+        vigiar_download(tamanho)
         _modelo = whisperx.load_model(tamanho, dev, compute_type=tipo, language=CFG.get("language") or None,
                                       asr_options={"initial_prompt": None})
         ESTADO["model_size"] = tamanho
@@ -616,7 +645,8 @@ def health():
                     "model_size_auto_adjusted": ESTADO["auto_ajustado"], "device": ESTADO["device"],
                     "vram_free_gb": vram_livre_gb(), "queue": len(_fila), "paused": PAUSADA["v"],
                     "error": ESTADO["erro_modelo"], "version": VERSAO, "uptime_s": int(time.time() - ESTADO["inicio"]),
-                    "done_count": ESTADO["feitas"]})
+                    "done_count": ESTADO["feitas"], "model_download": ESTADO.get("baixando"),
+                    "gpu_name": ESTADO.get("gpu"), "vram_total_gb": ESTADO.get("vram_total")})
 
 
 @app.get("/version")
@@ -972,7 +1002,8 @@ def item_da_fila(j: dict) -> dict:
 def salvar_fila() -> None:
     """Guarda os jobs de legenda prontos (resultado + edicao) para sobreviverem a um reinicio do servidor."""
     with _cv:
-        prontos = [enxugar(j) for j in JOBS.values() if j.get("tipo") == "legenda" and j["status"] in ("done", "error")]
+        prontos = [enxugar(j) | ({"status": "queued", "etapa": None} if j["status"] in ("queued", "running") else {})
+                   for j in JOBS.values() if j.get("tipo") == "legenda" and j["status"] in ("done", "error", "queued", "running")]
     with _fila_lock:
         try:
             # a pasta fica no %TEMP%: uma limpeza do Windows (ou da Central) pode apaga-la com o servidor rodando
@@ -1019,11 +1050,15 @@ def carregar_fila() -> None:
         return
     for j in itens:
         ok = (isinstance(j, dict) and isinstance(j.get("id"), str) and j.get("tipo") == "legenda"
-              and isinstance(j.get("audio"), str) and j.get("status") in ("done", "error")
+              and isinstance(j.get("audio"), str) and j.get("status") in ("done", "error", "queued")
               and isinstance(j.get("result") or {}, dict))
         if not ok:
             continue
         j.setdefault("criado", 0)
+        if j["status"] == "queued":  # estava esperando (ou no meio) quando o servidor fechou: entra de novo
+            if Path(j["audio"]).is_file():
+                _criar_job_legenda(j["audio"], j.get("efeito") or "pop", j.get("lingua"), j.get("rosto"))
+            continue
         if j["status"] == "done":
             refazer_legendas(j)
         with _cv:
@@ -1031,6 +1066,12 @@ def carregar_fila() -> None:
 
 
 def criar_job_legenda(caminho: str, efeito: str, lingua=None, rosto=None) -> str:
+    jid = _criar_job_legenda(caminho, efeito, lingua, rosto)
+    threading.Thread(target=salvar_fila, daemon=True).start()  # fora da trava de quem chamou
+    return jid
+
+
+def _criar_job_legenda(caminho: str, efeito: str, lingua=None, rosto=None) -> str:
     return novo_job("legenda", {"audio": caminho, "manter_origem": True, "efeito": efeito, "rosto": rosto,
                                 "lingua": lingua or "auto", "glossario": ler_glossario(), "comp_name": Path(caminho).stem})
 
@@ -1039,7 +1080,11 @@ def criar_job_legenda(caminho: str, efeito: str, lingua=None, rosto=None) -> str
 def legendas_fila():
     with _cv:
         itens = [item_da_fila(j) for j in JOBS.values() if j.get("tipo") == "legenda" and j["status"] != "cancelled"]
-    return jsonify({"itens": sorted(itens, key=lambda i: i["criado"] or 0)})
+    itens.sort(key=lambda i: i["criado"] or 0)
+    versao = hashlib.sha1(json.dumps(itens, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    if request.args.get("desde") == versao:
+        return jsonify({"versao": versao, "igual": True})
+    return jsonify({"versao": versao, "itens": itens})
 
 
 @app.post("/legendas/fila")
@@ -1226,6 +1271,142 @@ def legendas_gerar():
     except (ValueError, KeyError, TypeError) as e:
         return jsonify({"error": str(e)}), 400
     return jsonify(r)
+
+
+# ── exportar o video legendado e a legenda em arquivo (2026-12-10) ──────────
+import exportar as _exp  # noqa: E402
+
+EXPORTACOES: dict = {}
+_exp_lock = threading.Lock()
+EXPORTADOS: set = set()  # so estes caminhos podem ser mostrados no Explorer
+PASTA_RESERVA = Path(os.path.expanduser("~")) / "Videos" / "Transcritor"
+
+
+def _job_legenda(jid):
+    j = JOBS.get(jid)
+    if not j or j.get("tipo") != "legenda" or j["status"] != "done":
+        return None
+    return j
+
+
+@app.post("/legendas/video/<jid>/exportar")
+def exportar_inicio(jid):
+    """{formato} -> {id, largura, altura, fps, quadros}: a Central desenha os quadros nesse tamanho."""
+    j = _job_legenda(jid)
+    if not j:
+        return jsonify({"error": "O vídeo ainda não está pronto."}), 404
+    if not Path(j["audio"]).is_file():
+        return jsonify({"error": "O arquivo do vídeo não existe mais."}), 410
+    formato = str((request.get_json(silent=True) or {}).get("formato") or "original")
+    meta = (j.get("result") or {}).get("video") or {}
+    try:
+        PASTA_RESERVA.mkdir(parents=True, exist_ok=True)
+        e = _exp.Exportacao(jid, j["audio"], meta, formato, TMP_JOBS, PASTA_RESERVA)
+    except (ValueError, KeyError) as ex:
+        return jsonify({"error": str(ex)}), 400
+    with _exp_lock:
+        for velho in [k for k, v in EXPORTACOES.items() if v.status in ("pronto", "erro", "cancelado") and time.time() - v.criado > 3600]:
+            EXPORTACOES.pop(velho, None)
+        EXPORTACOES[e.id] = e
+    return jsonify(e.publico())
+
+
+@app.post("/legendas/exportar/<eid>/quadros")
+def exportar_quadros(eid):
+    e = EXPORTACOES.get(eid)
+    if not e:
+        return jsonify({"error": "Exportação não encontrada."}), 404
+    lote = (request.get_json(silent=True) or {}).get("quadros")
+    if not isinstance(lote, list):
+        return jsonify({"error": "Mande quadros: [...]."}), 400
+    try:
+        e.receber(lote)
+    except (ValueError, OSError) as ex:
+        return jsonify({"error": str(ex)}), 400
+    return jsonify({"recebidos": e.proximo})
+
+
+@app.post("/legendas/exportar/<eid>/concluir")
+def exportar_concluir(eid):
+    e = EXPORTACOES.get(eid)
+    if not e:
+        return jsonify({"error": "Exportação não encontrada."}), 404
+
+    def rodar():
+        e.montar()
+        if e.status == "pronto":
+            EXPORTADOS.add(os.path.normcase(str(e.saida)))
+            log.info("Exportado: %s", e.saida.name)
+    threading.Thread(target=rodar, daemon=True).start()
+    return jsonify(e.publico())
+
+
+@app.get("/legendas/exportar/<eid>")
+def exportar_status(eid):
+    e = EXPORTACOES.get(eid)
+    return jsonify(e.publico()) if e else (jsonify({"error": "Exportação não encontrada."}), 404)
+
+
+@app.delete("/legendas/exportar/<eid>")
+def exportar_cancelar(eid):
+    e = EXPORTACOES.pop(eid, None)
+    if e:
+        e.cancelar()
+    return jsonify({"ok": True})
+
+
+@app.post("/legendas/video/<jid>/legenda-arquivo")
+def legenda_arquivo(jid):
+    """{formato: srt|vtt|ass, words, width, height} -> grava 'video.srt' ao lado do video."""
+    j = _job_legenda(jid)
+    if not j:
+        return jsonify({"error": "O vídeo ainda não está pronto."}), 404
+    d = request.get_json(silent=True) or {}
+    formato = str(d.get("formato") or "srt")
+    palavras = d.get("words")
+    if not isinstance(palavras, list) or not palavras:
+        return jsonify({"error": "Sem palavras para salvar."}), 400
+    try:
+        texto = _exp.legenda_em_texto(palavras, formato, int(d.get("width") or 1080), int(d.get("height") or 1920))
+    except (ValueError, KeyError, TypeError) as ex:
+        return jsonify({"error": str(ex)}), 400
+    o = Path(j["audio"])
+    pasta = o.parent if j.get("manter_origem") and os.access(o.parent, os.W_OK) else PASTA_RESERVA
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino = pasta / f"{o.stem if j.get('manter_origem') else (j.get('comp_name') or 'legenda')}.{formato}"
+    destino.write_text(texto, encoding="utf-8-sig" if formato == "srt" else "utf-8")
+    EXPORTADOS.add(os.path.normcase(str(destino)))
+    return jsonify({"arquivo": str(destino)})
+
+
+@app.post("/legendas/revelar")
+def legendas_revelar():
+    """Mostra no Explorer um arquivo que o Transcritor exportou (e so esses)."""
+    p = str((request.get_json(silent=True) or {}).get("path") or "")
+    if os.path.normcase(p) not in EXPORTADOS or not Path(p).exists():
+        return jsonify({"error": "Arquivo não encontrado."}), 404
+    subprocess.Popen(["explorer", "/select,", p], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return jsonify({"ok": True})
+
+
+@app.post("/legendas/video/<jid>/refazer")
+def legendas_refazer(jid):
+    """Transcreve de novo (ex.: outro idioma). O item antigo sai da fila e um novo entra no lugar."""
+    d = request.get_json(silent=True) or {}
+    lingua = str(d.get("language") or "auto")
+    if lingua != "auto" and not re.fullmatch(r"[a-z]{2,3}", lingua):
+        return jsonify({"error": "Idioma inválido."}), 400
+    with _cv:
+        j = JOBS.get(jid)
+        if not j or j.get("tipo") != "legenda" or j["status"] in ("queued", "running"):
+            return jsonify({"error": "Só dá para refazer um vídeo pronto ou que falhou."}), 400
+        if not j.get("manter_origem") or not Path(j["audio"]).is_file():
+            return jsonify({"error": "O arquivo do vídeo não existe mais; solte o vídeo de novo."}), 400
+        efeito = ((j.get("edicao") or {}).get("effect")) or j.get("efeito") or "pop"
+        JOBS.pop(jid, None)
+        novo = criar_job_legenda(j["audio"], efeito, lingua, j.get("rosto"))
+    salvar_fila()
+    return jsonify({"job_id": novo})
 
 
 if __name__ == "__main__":

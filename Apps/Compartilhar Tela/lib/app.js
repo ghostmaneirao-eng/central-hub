@@ -224,7 +224,7 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
           return arquivo(res, 'index.html', req);
         }
         if (p === '/host.html') return local ? arquivo(res, 'host.html', req) : proibido(res);
-        if (p === '/api/info') return json(res, 200, { name: 'Compartilhar Tela', version, buildId: buildId() });
+        if (p === '/api/info') return json(res, 200, { name: 'Transmitir Tela', version, buildId: buildId() });
         if (p === '/api/ice') return json(res, 200, { iceServers });
         if (p.startsWith('/api/')) {
           if (!local) return proibido(res);

@@ -21,7 +21,7 @@ pub const GRUPOS: &[(&str, &[&str])] = &[
         "inst_executar", "inst_abrir", "inst_ver_registro", "inst_atalhos", "inst_sair"]),
     ("uninstaller", &["des_info", "des_executar", "central_desinstalar", "central_pode_desinstalar"]),
     ("storage", &["arm_discos", "arm_analisar", "arm_cancelar", "arm_status", "arm_pasta", "arm_maiores", "arm_categorias", "arm_abrir",
-        "arm_lixeira", "arm_sugestoes", "arm_programas", "arm_desinstalar_programa"]),
+        "arm_lixeira", "arm_restaurar", "arm_sugestoes", "arm_programas", "arm_desinstalar_programa"]),
 ];
 
 /// Comandos Tauri diretos (argumentos nomeados, sem `req`).
@@ -110,13 +110,13 @@ mod testes {
     use super::*;
 
     #[test]
-    fn contrato_tem_64_acoes_mais_4_novas_em_8_grupos_e_6_diretos() {
+    fn contrato_tem_64_acoes_mais_5_novas_em_8_grupos_e_6_diretos() {
         let mut acoes: Vec<&str> = GRUPOS.iter().flat_map(|(_, a)| a.iter().copied()).collect();
         assert_eq!(GRUPOS.len(), 8);
-        assert_eq!(acoes.len(), 68);
+        assert_eq!(acoes.len(), 69);
         acoes.sort_unstable();
         acoes.dedup();
-        assert_eq!(acoes.len(), 68, "acao repetida");
+        assert_eq!(acoes.len(), 69, "acao repetida");
         assert_eq!(DIRETOS.len(), 6);
     }
 }

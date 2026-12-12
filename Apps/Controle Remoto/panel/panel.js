@@ -53,17 +53,17 @@ function renderDevices() {
     let el = list.querySelector(`[data-id="${d.id}"]`);
     if (!el) {
       el = document.createElement('li'); el.className = 'dev'; el.dataset.id = d.id;
-      el.innerHTML = '<span class="ico">📱</span><div><b></b><small></small></div><button class="x" type="button" title="Remover este aparelho" aria-label="Remover">✕</button>';
+      el.innerHTML = '<span class="ico"></span><b></b><small></small><button class="x" type="button" title="Remover este aparelho" aria-label="Remover">✕</button>';
       const x = el.querySelector('.x'); let armT;
       x.onclick = async () => {
-        if (!x.classList.contains('arm')) { x.classList.add('arm'); x.textContent = 'Remover?'; x.style.width = 'auto'; x.style.padding = '0 10px'; armT = setTimeout(() => { x.classList.remove('arm'); x.textContent = '✕'; x.style.cssText = ''; }, 2600); return; }
+        if (!x.classList.contains('arm')) { x.classList.add('arm'); x.textContent = 'Remover?'; x.style.padding = '0 8px'; armT = setTimeout(() => { x.classList.remove('arm'); x.textContent = '✕'; x.style.cssText = ''; }, 2600); return; }
         clearTimeout(armT); await api.post('/api/revoke', { id: d.id }); toast(`${d.name} removido`); poll();
       };
       list.prepend(el);
     }
     el.classList.toggle('on', d.online);
     el.querySelector('b').textContent = d.name;
-    el.querySelector('small').textContent = d.online ? 'conectado agora' : 'visto ' + ago(d.lastSeen);
+    el.querySelector('small').textContent = d.online ? 'conectado' : ago(d.lastSeen);
   }
 }
 
@@ -105,11 +105,11 @@ async function poll() {
 
 $('#renew').onclick = async e => {
   if (renewing) return; renewing = true; const b = e.currentTarget; b.classList.add('spin');
-  await api.post('/api/renew'); await poll(); toast('QR novo gerado'); setTimeout(() => { b.classList.remove('spin'); renewing = false; }, 450);
+  await api.post('/api/renew'); await poll(); toast('Novo QR'); setTimeout(() => { b.classList.remove('spin'); renewing = false; }, 450);
 };
 $('#copy').onclick = async () => {
   const net = S && S.nets[Math.min(netIdx, S.nets.length - 1)]; if (!net) return;
-  try { await navigator.clipboard.writeText(net.url); $('#copyText').textContent = 'Copiado!'; toast('Link copiado (vale uma vez só)'); }
+  try { await navigator.clipboard.writeText(net.url); toast('Link copiado (vale uma vez só)'); }
   catch { toast('Não consegui copiar'); }
   setTimeout(() => { $('#copyText').textContent = 'Copiar link'; }, 1600);
 };

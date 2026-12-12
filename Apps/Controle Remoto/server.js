@@ -141,7 +141,7 @@ function onCtx(raw) {
     if (candN >= 2) { current = mode; cand = null; candN = 0; }
   } else { cand = null; candN = 0; }
   const p = (raw.proc || '').toLowerCase();
-  const msg = { t: 'ctx', mode: current, app: PRETTY[p] || (p ? p[0].toUpperCase() + p.slice(1) : ''), title: (raw.title || '').slice(0, 80), playing, fs: !!raw.fs };
+  const msg = { t: 'ctx', mode: current, app: PRETTY[p] || (p ? p[0].toUpperCase() + p.slice(1) : ''), title: (raw.title || '').slice(0, 80), playing, fs: !!raw.fs, vol: typeof raw.vol === 'number' && raw.vol >= 0 ? Math.round(raw.vol * 100) : null, mute: !!raw.mute };
   const s = JSON.stringify(msg);
   if (s !== lastSent) { lastSent = s; broadcast(msg); }
 }
@@ -202,6 +202,19 @@ function handle(m, held) {
       break;
     }
     case 'bs': { const n = Math.max(0, Math.min(200, Math.round(Number(m.n)) || 0)); for (let i = 0; i < n; i++) send(`K ${KEYS.backspace}`); break; }
+    case 'pw': {
+      // energia: bloquear, suspender, desligar em 60 s (da para cancelar) e cancelar
+      const CMDS = {
+        lock: ['rundll32.exe', ['user32.dll,LockWorkStation']],
+        sleep: ['rundll32.exe', ['powrprof.dll,SetSuspendState', '0,1,0']],
+        off: ['shutdown.exe', ['/s', '/t', '60', '/c', 'Desligando pelo Controle pelo Celular. Cancele no celular ou com shutdown /a.']],
+        cancel: ['shutdown.exe', ['/a']],
+      };
+      const c = CMDS[m.a]; if (!c) break;
+      if (NO_CONTROL) { sent.push(`PW ${m.a}`); break; }
+      spawn(c[0], c[1], { windowsHide: true, stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+      break;
+    }
     case 'txt': {
       if (typeof m.s !== 'string') break;
       const s = m.s.slice(0, 2000);

@@ -149,6 +149,8 @@ pub struct PastaFilha {
     pub caminho: String,
     pub tamanho: u64,
     pub tem_filhos: bool,
+    /// bytes por tipo de arquivo (mesma ordem de `categoria`): cor do bloco e filtro por tipo
+    pub categorias: [u64; 8],
 }
 
 #[derive(Serialize, Debug)]
@@ -171,7 +173,7 @@ impl Analise {
         let (grandes, pequenas): (Vec<&No>, Vec<&No>) = filhos.into_iter().partition(|f| f.tamanho >= corte);
         let mut pastas: Vec<PastaFilha> = grandes
             .iter()
-            .map(|f| PastaFilha { nome: f.nome.clone(), caminho: f.caminho.clone(), tamanho: f.tamanho, tem_filhos: !f.filhos.is_empty() })
+            .map(|f| PastaFilha { nome: f.nome.clone(), caminho: f.caminho.clone(), tamanho: f.tamanho, tem_filhos: !f.filhos.is_empty(), categorias: f.cats })
             .collect();
         let mut pequenos: u64 = pequenas.iter().map(|f| f.tamanho).sum();
         if pastas.len() > 60 {
@@ -313,6 +315,19 @@ impl Armazenamento {
         }
         Ok(())
     }
+}
+
+/// Devolve da Lixeira o item mais recente que veio de `caminho` (o "Desfazer" da analise).
+pub fn restaurar(caminho: &str) -> Result<(), String> {
+    let alvo = chave(caminho);
+    let mut achados: Vec<trash::TrashItem> = trash::os_limited::list()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|i| chave(&i.original_path().to_string_lossy()) == alvo)
+        .collect();
+    achados.sort_by_key(|i| Reverse(i.time_deleted));
+    let item = achados.into_iter().next().ok_or("Não achei esse item na Lixeira.")?;
+    trash::os_limited::restore_all([item]).map_err(|e| e.to_string())
 }
 
 pub fn iniciar<R: Runtime>(app: &AppHandle<R>, arm: Arc<Armazenamento>, raiz: String) -> Result<(), String> {

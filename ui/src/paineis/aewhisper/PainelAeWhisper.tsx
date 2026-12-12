@@ -26,6 +26,9 @@ interface Saude {
   requests_served: number;
   requests_failed: number;
   uptime_seconds: number;
+  model_download?: { modelo: string; feito_gb: number; total_gb: number } | null;
+  model_size_auto_adjusted?: boolean;
+  error?: string | null;
 }
 interface Regra {
   de: string;
@@ -56,6 +59,9 @@ export function normalizarSaude(h: Record<string, unknown>): Saude {
     requests_served: num(h.requests_served, h.done_count),
     requests_failed: num(h.requests_failed),
     uptime_seconds: num(h.uptime_seconds, h.uptime_s),
+    model_download: (h.model_download as Saude["model_download"]) ?? null,
+    model_size_auto_adjusted: !!h.model_size_auto_adjusted,
+    error: typeof h.error === "string" ? h.error : null,
   };
 }
 
@@ -144,7 +150,21 @@ export function PainelAeWhisper({ onStart }: { hue: number; onStart: () => void 
       {erro && <p className="err">{erro}</p>}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={aba} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: EASE_PAGINA } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-          {aba === "fluxo" && <FilaLegendas />}
+          {aba === "fluxo" && (
+            <FilaLegendas
+              servidorEstado={{
+                modelo: saude.model_size,
+                dispositivo: saude.device,
+                placa: saude.gpu_name,
+                vramTotal: saude.vram_total_gb,
+                vramLivre: saude.vram_free_gb,
+                rebaixado: !!saude.model_size_auto_adjusted,
+                carregado: saude.model_loaded,
+                baixando: saude.model_download,
+                erro: saude.error,
+              }}
+            />
+          )}
 
           {aba === "aprendizado" && (
             <div className="box">

@@ -1,7 +1,8 @@
 // Painel do anfitriao: captura a tela (navegador), cria a sala, manda o video P2P para cada espectador
 // (um RTCPeerConnection por pessoa, H.264 primeiro, qualidade automatica sempre ligada) e liga a rota
 // alternativa (relay-host.js) quando alguem nao fecha a conexao direta.
-// Sem escolhas de qualidade (decisao do usuario): sempre o maximo, descendo so o necessario.
+// Qualidade: "Automatico" (padrao) e sempre o maximo, descendo so o necessario; os perfis Jogo, Apresentacao
+// e Economia so mudam o que cede primeiro ou o teto (pedido do usuario em 2026-12-10).
 import { criarAdaptativo } from './adaptive.js';
 import { createRelayHost, relayHostSupported } from './relay-host.js';
 import { abrirSomNativo } from './native-audio.js';
@@ -9,6 +10,8 @@ import { abrirFonteNativa, fonteNativaSuportada } from './native-source.js';
 import { mostrarQrEmOnda } from './qr-onda.js';
 import { ajustarSdp, ordenarCodecs } from './sdp.js';
 import { atualizarLista } from './lista.js';
+import { desenharServidor as desenharServidorAba, desenharTunel as desenharTunelAba, linhaRegistro } from './servidor-aba.js';
+import { aCada, animarNumero, criarFaisca, soltarReacao } from './ritmo.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -39,6 +42,18 @@ const st = {
   usarNavegador: false,
   ctxSom: null, // AudioContext do som da captura pela placa (nasce no clique)
   atalhos: null, // EventSource dos atalhos globais
+  perfil: localStorage.getItem('ct.perfil') || 'auto',
+};
+
+// perfis de qualidade: o que muda em cima do degrau automatico
+const desenharTunel = () => desenharTunelAba(st.status);
+const desenharServidor = () => desenharServidorAba(st.status);
+
+const PERFIS = {
+  auto: { dica: 'Sempre o máximo, descendo só o necessário.', pref: 'balanced' },
+  jogo: { dica: 'Segura 60 fps; a nitidez cede primeiro.', pref: 'maintain-framerate', fpsMin: 60 },
+  apresentacao: { dica: 'Texto nítido; até 30 fps.', pref: 'maintain-resolution', fpsMax: 30 },
+  economia: { dica: 'Até 2,5 Mbps por pessoa, para internet fraca.', pref: 'balanced', kbpsMax: 2500 },
 };
 
 // ---------- utilidades de UI ----------
@@ -113,7 +128,7 @@ function receber(m) {
       st.ice = m.ice || [];
       mostrarCodigo(m.code, m.rotatesAt, m.fixed);
       pedirQr();
-      if (m.resumed) for (const v of m.viewers) if (!st.pares.has(v.id)) entrouEspectador(v);
+      if (m.resumed) for (const v of m.viewers) if (!st.pares.has(v.id)) entrouEspectador(v, false);
       alternar($('aprovar-vivo'), m.aprovar);
       return;
     case 'code':
@@ -174,6 +189,10 @@ function receber(m) {
       return;
     case 'log':
       linhaRegistro(m);
+      return;
+    case 'reaction':
+      if (!st.previaOculta) soltarReacao($('reacoes'), m.e, m.name);
+      else toast(`${m.name} reagiu ${m.e}`);
       return;
     case 'tunnel':
       st.status = { ...(st.status || {}), tunnel: m, publicUrl: m.status === 'on' ? m.url : '' };
@@ -306,8 +325,19 @@ async function iniciar() {
   $('pausar').textContent = 'Pausar';
   selo($('selo-vivo'), 'Ao vivo', 'vivo');
   alternar($('som-vivo'), st.som);
-  $('inicio').classList.add('hidden');
-  $('aovivo').classList.remove('hidden');
+  // a miniatura escolhida "vira" a previa ao vivo (View Transitions; sem suporte, troca direto)
+  const escolhida = document.querySelector('.src[aria-checked="true"] .mini');
+  const virar = () => {
+    if (escolhida) escolhida.style.viewTransitionName = '';
+    $('previa').parentElement.style.viewTransitionName = 'previa';
+    $('inicio').classList.add('hidden');
+    $('aovivo').classList.remove('hidden');
+  };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (escolhida) escolhida.style.viewTransitionName = 'previa';
+    $('previa').parentElement.style.viewTransitionName = '';
+    document.startViewTransition(virar);
+  } else virar();
   selo($('estado'), 'Conectado', 'ok');
   enviar({ t: 'host', aprovar: st.aprovar });
 }
@@ -390,7 +420,8 @@ function somAoVivo() {
 }
 
 // ---------- WebRTC por espectador ----------
-function entrouEspectador(v) {
+function entrouEspectador(v, avisar = true) {
+  if (avisar && !st.espectadores.has(v.id)) toast(`${v.name} entrou`);
   st.espectadores.set(v.id, { ...v, stats: v.stats || {} });
   desenharEspectadores();
   if (st.stream) criarPar(v.id).catch((e) => console.error('par', e));
@@ -471,8 +502,13 @@ async function aplicar(par, p) {
   try {
     const prm = par.sender.getParameters();
     if (!prm.encodings?.length) prm.encodings = [{}];
-    Object.assign(prm.encodings[0], { maxBitrate: p.maxBitrate, maxFramerate: p.maxFramerate, scaleResolutionDownBy: Math.max(1, p.scaleResolutionDownBy) });
-    prm.degradationPreference = 'balanced';
+    const pf = PERFIS[st.perfil] || PERFIS.auto;
+    let fps = p.maxFramerate;
+    if (pf.fpsMin) fps = Math.max(fps, pf.fpsMin);
+    if (pf.fpsMax) fps = Math.min(fps, pf.fpsMax);
+    const bitrate = pf.kbpsMax ? Math.min(p.maxBitrate, pf.kbpsMax * 1000) : p.maxBitrate;
+    Object.assign(prm.encodings[0], { maxBitrate: bitrate, maxFramerate: fps, scaleResolutionDownBy: Math.max(1, p.scaleResolutionDownBy) });
+    prm.degradationPreference = pf.pref;
     await par.sender.setParameters(prm);
     par.degrau = p;
   } catch {
@@ -545,6 +581,7 @@ function mostrarCodigo(code, rotatesAt, fixed) {
   for (const ch of txt) {
     const s = document.createElement('span');
     s.className = ch === '-' ? 'tracinho' : 'casa' + (antes && antes !== code ? ' nova' : '');
+    s.style.animationDelay = `${el.children.length * 45}ms`; // gira um caractere por vez
     s.textContent = ch;
     el.append(s);
   }
@@ -558,6 +595,7 @@ function mostrarCodigo(code, rotatesAt, fixed) {
       const r = Math.max(0, rotatesAt - Date.now());
       $('giro-txt').textContent = `muda em ${Math.floor(r / 60000)}:${String(Math.floor((r % 60000) / 1000)).padStart(2, '0')}`;
       $('giro-arco').style.strokeDashoffset = String(50.27 * (1 - r / total));
+      $('giro').classList.toggle('quase', r < 10_000);
     };
     tick();
     giroT = setInterval(tick, 1000);
@@ -654,12 +692,18 @@ function desenharEspectadores() {
   $('sem-espectadores').classList.toggle('hidden', st.pendentes.size + st.espectadores.size > 0);
 }
 
+const faiscaFps = criarFaisca($('g-fps'));
+const faiscaMbps = criarFaisca($('g-mbps'), { cor: '#2fbf71' });
+
 function desenharNumeros() {
+  if (!st.stream) return;
   const lista = [...st.pares.values()].filter((p) => p.stats?.fps != null);
   const v = st.stream?.getVideoTracks()[0]?.getSettings() || {};
   if (!lista.length) {
-    $('n-fps').textContent = v.frameRate ? Math.round(v.frameRate) : '–';
-    $('n-mbps').textContent = '0';
+    animarNumero($('n-fps'), v.frameRate ? Math.round(v.frameRate) : '–');
+    animarNumero($('n-mbps'), 0);
+    faiscaFps(v.frameRate || 0);
+    faiscaMbps(0);
     $('n-res').textContent = v.width ? `${v.width}×${v.height}` : '–';
     $('n-qual').textContent = 'máxima';
     $('n-qual-motivo').textContent = 'qualidade';
@@ -668,8 +712,10 @@ function desenharNumeros() {
   const fps = Math.min(...lista.map((p) => p.stats.fps));
   const kbps = lista.reduce((n, p) => n + (p.stats.kbps || 0), 0);
   const pior = lista.reduce((a, p) => ((p.degrau?.degrau ?? 0) > (a.degrau?.degrau ?? 0) ? p : a), lista[0]);
-  $('n-fps').textContent = Math.round(fps);
-  $('n-mbps').textContent = (kbps / 1000).toFixed(kbps < 1000 ? 2 : 1);
+  animarNumero($('n-fps'), Math.round(fps));
+  animarNumero($('n-mbps'), kbps / 1000, kbps < 1000 ? 2 : 1);
+  faiscaFps(fps);
+  faiscaMbps(kbps / 1000);
   $('n-res').textContent = pior.stats.w ? `${pior.stats.w}×${pior.stats.h}` : '–';
   const d = pior.degrau?.degrau ?? 0;
   $('n-qual').textContent = d === 0 ? 'máxima' : `nível ${7 - d} de 7`;
@@ -700,7 +746,7 @@ async function carregarFontes() {
   if (!j.ok) return;
   const mon = j.monitors.map((m, i) => ({ key: 'm' + i, tipo: 'monitor', idx: i, titulo: `Tela ${i + 1}${m.primary ? ' · principal' : ''}`, w: m.w, h: m.h, principal: m.primary }));
   const jan = j.windows
-    .filter((w) => !/Compartilhar Tela/i.test(w.title))
+    .filter((w) => !/Compartilhar Tela|Transmitir Tela|Assistir tela/i.test(w.title)) // a propria janela do painel nao entra
     .sort((a, b) => b.w * b.h - a.w * a.h)
     .slice(0, 12)
     .map((w) => ({ key: 'w' + w.hwnd, tipo: 'janela', hwnd: w.hwnd, titulo: w.title, w: w.w, h: w.h }));
@@ -715,6 +761,23 @@ function miniatura(f) {
   return `/api/native/thumb?${q}&t=${Math.floor(Date.now() / 10000)}`;
 }
 
+/** Miniaturas vivas: enquanto escolhe, cada cartao troca a imagem a cada 4 s com um esmaecer suave. */
+function renovarMiniaturas() {
+  if (st.stream || $('inicio').classList.contains('hidden')) return;
+  for (const b of $('fontes').querySelectorAll('.src')) {
+    const f = st.fontes.find((x) => x.key === b.dataset.key);
+    const velha = b.querySelector('.mini img');
+    if (!f || !velha) continue;
+    const nova = new Image();
+    nova.alt = '';
+    nova.onload = () => {
+      nova.classList.add('ok');
+      velha.replaceWith(nova);
+    };
+    nova.src = miniatura(f).replace(/&t=\d+/, '&t=' + Date.now());
+  }
+}
+
 function desenharFontes() {
   const lista = listaDoModo();
   $('escolha').classList.toggle('hidden', !st.fontes.length);
@@ -727,6 +790,7 @@ function desenharFontes() {
     b.className = 'src';
     b.setAttribute('role', 'radio');
     b.setAttribute('aria-checked', String(f.key === st.fonteSel));
+    b.dataset.key = f.key;
     b.style.animationDelay = `${Math.min(i * 30, 300)}ms`;
     const mini = document.createElement('span');
     mini.className = 'mini';
@@ -766,17 +830,18 @@ function desenharChips() {
 
 /** Atalhos globais (Ctrl+Alt+PgUp/PgDn e Ctrl+Alt+1..9) enquanto ha fontes da placa para trocar. */
 function ligarAtalhos() {
-  if (st.atalhos || !st.fontes.length || FONTE_TESTE) return;
+  if (st.atalhos || FONTE_TESTE) return;
   const es = new EventSource('/api/hotkeys');
   st.atalhos = es;
   es.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.acao === 'pronto') {
-      $('dica-atalhos').textContent = ev.ocupados.length ? `Atalhos: Ctrl+Alt+PgUp/PgDn e Ctrl+Alt+1–9 (em uso por outro programa: ${ev.ocupados.join(', ')})` : 'Atalhos de qualquer programa: Ctrl+Alt+PgUp/PgDn ou Ctrl+Alt+1–9';
+      $('dica-atalhos').textContent = ev.ocupados.length ? `Atalhos: Ctrl+Alt+PgUp/PgDn, Ctrl+Alt+1–9 e Ctrl+Alt+P para pausar (em uso por outro programa: ${ev.ocupados.join(', ')})` : 'Atalhos de qualquer programa: Ctrl+Alt+PgUp/PgDn ou 1–9 troca a tela, Ctrl+Alt+P pausa';
       $('dica-atalhos').classList.remove('hidden');
       return;
     }
     if (!st.stream) return;
+    if (ev.acao === 'pause') return pausar();
     const i = st.fontes.findIndex((f) => f.key === st.stream.fonte?.key);
     let alvo = null;
     if (ev.acao === 'n') alvo = st.fontes[ev.n - 1];
@@ -786,55 +851,10 @@ function ligarAtalhos() {
   };
 }
 
-// ---------- aba servidor ----------
-function desenharTunel() {
-  const t = st.status?.tunnel || { status: 'off' };
-  const nomes = { off: 'Desligado', starting: 'Criando…', on: 'Ativo', error: 'Erro', missing: 'cloudflared não instalado', installing: 'Instalando…' };
-  $('tunel-estado').textContent = nomes[t.status] || t.status;
-  $('tunel-url').textContent = t.url || '–';
-  alternar($('tunel'), ['on', 'starting', 'installing'].includes(t.status) || (t.status === 'error' && st.status?.tunnelWanted));
-  $('tunel-erro').textContent = t.error || '';
-  $('tunel-erro').classList.toggle('hidden', !t.error);
-  $('instalar-tunel').classList.toggle('hidden', t.status !== 'missing');
-}
-
-function desenharServidor() {
-  const s = st.status;
-  if (!s) return;
-  const dl = $('servidor-info');
-  dl.replaceChildren();
-  const h = Math.floor(s.uptimeS / 3600);
-  const m = Math.floor((s.uptimeS % 3600) / 60);
-  const linhas = [
-    ['Versão', s.version],
-    ['No ar há', h ? `${h} h ${m} min` : `${m} min`],
-    ['Salas', String(s.salas)],
-    ['Assistindo', String(s.espectadores)],
-    ['Na sua rede', s.lan.join('  ') || '–'],
-    ['Captura pela placa', s.native.status === 'ok' ? `pronta (${s.native.encoder})` : s.native.error || s.native.status],
-    ['Teto de envio', s.limits.uploadKbps ? `${(s.limits.uploadKbps / 1000).toFixed(0)} Mbps divididos` : 'sem teto'],
-  ];
-  for (const [k, v] of linhas) dl.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v }));
-}
-
-function linhaRegistro(e) {
-  const ul = $('registro');
-  const li = document.createElement('li');
-  const t = document.createElement('time');
-  t.textContent = new Date(e.t).toLocaleTimeString();
-  const msg = document.createElement('span');
-  msg.className = e.nivel;
-  msg.textContent = e.msg;
-  li.append(t, msg);
-  ul.append(li);
-  while (ul.children.length > 300) ul.firstChild.remove();
-  if (ul.scrollHeight - ul.scrollTop - ul.clientHeight < 60) ul.scrollTop = ul.scrollHeight;
-}
-
 async function atualizarStatus() {
   try {
     const s = await (await fetch('/api/status')).json();
-    if (st.buildId && s.buildId !== st.buildId && !st.stream) location.reload(); // arquivos do painel mudaram
+    if (st.buildId && s.buildId !== st.buildId) avisoVersaoNova(); // arquivos do painel mudaram: pergunta em vez de recarregar
     st.buildId = s.buildId;
     const primeira = !st.status;
     st.status = s;
@@ -846,6 +866,20 @@ async function atualizarStatus() {
     /* servidor fora: o WebSocket ja mostra */
   }
 }
+
+function avisoVersaoNova() {
+  if (document.querySelector('.faixa-versao')) return;
+  const d = document.createElement('div');
+  d.className = 'faixa-versao';
+  d.setAttribute('role', 'status');
+  const b = Object.assign(document.createElement('button'), { className: 'botao mini primario', textContent: 'Recarregar' });
+  b.onclick = () => (st.stream ? toast('Pare a transmissão antes de recarregar') : location.reload());
+  d.append(Object.assign(document.createElement('span'), { textContent: 'O painel foi atualizado.' }), b);
+  document.body.append(d);
+}
+
+// fechar ou recarregar o painel encerra a sala na hora (antes ela ficava 90 s esperando o anfitriao voltar)
+addEventListener('pagehide', () => st.stream && enviar({ t: 'end' }));
 
 // ---------- eventos ----------
 for (const b of $('modo').querySelectorAll('button'))
@@ -895,8 +929,19 @@ fetch('/api/admin/log')
   .then((r) => r.json())
   .then((j) => j.eventos.forEach(linhaRegistro))
   .catch(() => {});
+function escolherPerfil(p) {
+  st.perfil = PERFIS[p] ? p : 'auto';
+  localStorage.setItem('ct.perfil', st.perfil);
+  for (const b of document.querySelectorAll('.perfil button')) alternar(b, b.dataset.perfil === st.perfil);
+  $('perfil-dica').textContent = PERFIS[st.perfil].dica;
+  for (const par of st.pares.values()) aplicar(par, par.adapt.parametros());
+}
+for (const b of document.querySelectorAll('.perfil button')) b.onclick = () => escolherPerfil(b.dataset.perfil);
+escolherPerfil(st.perfil);
+
 conectar();
 atualizarStatus();
-setInterval(atualizarStatus, 5000);
-setInterval(desenharNumeros, 2000);
+aCada(5000, atualizarStatus, { sempre: true }); // status segue com a aba escondida: o link e a sala dependem dele
+aCada(2000, desenharNumeros);
+aCada(4000, renovarMiniaturas);
 if (FONTE_TESTE) document.title += ' (fonte de teste)';

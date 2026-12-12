@@ -86,6 +86,7 @@ export interface Acoes {
     arm_categorias: Sem;
     arm_abrir: { caminho: string };
     arm_lixeira: { caminho: string };
+    arm_restaurar: { caminho: string };
     arm_sugestoes: Sem;
     arm_programas: Sem;
     arm_desinstalar_programa: { id: string };
@@ -111,7 +112,7 @@ const GRUPOS: Record<Grupo, readonly string[]> = {
   cleaner: ["clean_catalog", "clean_scan_one", "clean_run_one", "is_admin", "disk_free", "relaunch_admin", "preparar_admin", "limpar_admin", "escanear_admin", "admin_disponivel"],
   installer: ["inst_info", "inst_conteudo", "inst_arvore", "inst_abrir_pasta", "inst_fechar_tudo", "inst_validar", "inst_livre_gb", "inst_executar", "inst_abrir", "inst_ver_registro", "inst_atalhos", "inst_sair"],
   uninstaller: ["des_info", "des_executar", "central_desinstalar", "central_pode_desinstalar"],
-  storage: ["arm_discos", "arm_analisar", "arm_cancelar", "arm_status", "arm_pasta", "arm_maiores", "arm_categorias", "arm_abrir", "arm_lixeira", "arm_sugestoes", "arm_programas", "arm_desinstalar_programa"],
+  storage: ["arm_discos", "arm_analisar", "arm_cancelar", "arm_status", "arm_pasta", "arm_maiores", "arm_categorias", "arm_abrir", "arm_lixeira", "arm_restaurar", "arm_sugestoes", "arm_programas", "arm_desinstalar_programa"],
 };
 
 /** Grupo de cada acao. */

@@ -141,6 +141,7 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
     if (req.method !== 'GET' && !postPermitido(req, port)) return json(res, 403, { erro: 'Pedido recusado.' });
     if (rota === '/api/estado' && !post) {
       await lendoLocal;
+      pc = await local().catch(() => pc); // instalados de agora: um jogo pode ter acabado de baixar
       return json(res, 200, estado());
     }
     if (rota === '/api/config' && post) {
@@ -164,13 +165,37 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
       const filtro = corpo.filtro ? limparFiltro(corpo.filtro) : roleta().filtro;
       armazem.gravar('roleta.json', { filtro });
       if (!corpo.sortear) return json(res, 200, { roleta: { filtro } });
+      pc = await local().catch(() => pc);
       const inst = pc.instalados || new Set();
       const lista = filtrar(biblioteca().jogos.map((j) => ({ ...j, instalado: inst.has(j.appid) })), filtro);
-      return json(res, 200, { roleta: { filtro }, candidatos: lista.length, sorteado: sortear(lista), amostra: amostrar(lista, 60).map((j) => j.appid) });
+      const sorteado = sortear(lista, Math.random, filtro.peso);
+      return json(res, 200, { roleta: { filtro }, candidatos: lista.length, sorteado: sorteado && { ...sorteado }, amostra: amostrar(lista, 60).map((j) => j.appid) });
     }
     if (rota === '/api/bibliotecas' && !post) {
       await lendoLocal;
       return json(res, 200, { bibliotecas: instalador.bibliotecas(pc.pasta) });
+    }
+    if (rota.startsWith('/api/download/') && !post) {
+      await lendoLocal;
+      const appid = Number(rota.slice('/api/download/'.length));
+      if (!Number.isInteger(appid) || appid <= 0) return json(res, 400, { erro: 'Jogo inválido.' });
+      return json(res, 200, instalador.progresso(pc.pasta, appid));
+    }
+    if (rota === '/api/jogos-ssd' && post) {
+      await lendoLocal;
+      const { biblioteca: b } = await lerCorpo(req);
+      const lib = instalador.bibliotecas(pc.pasta).find((l) => l.caminho.toLowerCase() === String(b || '').toLowerCase());
+      if (!lib) return json(res, 404, { erro: 'Essa biblioteca não existe neste PC.' });
+      return json(res, 200, { jogos: instalador.jogosDaBiblioteca(lib.caminho) });
+    }
+    if (rota === '/api/desinstalar' && post) {
+      await lendoLocal;
+      const appid = Number((await lerCorpo(req)).appid);
+      if (!(pc.instalados || new Set()).has(appid)) return json(res, 404, { erro: 'Esse jogo não está instalado.' });
+      const r = instalador.desinstalar(appid);
+      if (r.erro) return json(res, 400, r);
+      log(`Desinstalar ${appid} pedido à Steam`);
+      return json(res, 200, r);
     }
     if (rota === '/api/instalar' && post) {
       await lendoLocal;

@@ -107,7 +107,7 @@ export function juntar(...listas) {
     ja.fontes = [...new Set([...ja.fontes, ...(v.fontes || []), v.fonte].filter(Boolean))];
     for (const campo of ['url', 'logo', 'local', 'regime', 'contrato', 'salario', 'nivel', 'publicada']) if (!ja[campo] && v[campo]) ja[campo] = v[campo];
     if ((v.descricao || '').length > (ja.descricao || '').length) ja.descricao = v.descricao;
-    for (const campo of ['status', 'preparo']) if (v[campo] && !ja[campo]) ja[campo] = v[campo];
+    for (const campo of ['status', 'preparo', 'candidatouEm', 'statusEm', 'encontradaEm']) if (v[campo] && !ja[campo]) ja[campo] = v[campo];
   }
   return [...mapa.values()];
 }
@@ -137,7 +137,7 @@ export function avaliar(vaga, perfil) {
 
   const regime = vaga.regime || regimeDoTexto(texto);
   const prefs = perfil.preferencias || {};
-  const cidade = semAcento(prefs.cidade || '');
+  const cidade = semAcento(prefs.cidade || '').trim();
   const local = semAcento(`${vaga.local || ''} ${vaga.titulo}`);
   const internacional = vaga.fonte === 'Himalayas' || vaga.fonte === 'We Work Remotely';
   let pLocal = 0;
@@ -151,7 +151,7 @@ export function avaliar(vaga, perfil) {
     pLocal = prefs.presencial === false ? 6 : 18;
   } else {
     pLocal = regime ? 3 : 8;
-    motivos.push(regime ? `${regime[0].toUpperCase() + regime.slice(1)} fora de ${prefs.cidade || 'sua cidade'}` : 'Local não informado');
+    motivos.push(regime ? `${regime[0].toUpperCase() + regime.slice(1)} fora ${prefs.cidade ? `de ${prefs.cidade}` : 'da sua cidade'}` : 'Local não informado');
   }
 
   // o cargo manda; depois o nivel informado pelo site; por ultimo a descricao
@@ -163,7 +163,9 @@ export function avaliar(vaga, perfil) {
   if (dist >= 2) motivos.push(`Pede nível ${nivel}`);
 
   const nota = Math.max(0, Math.min(100, pHab + pCargo + pLocal + pNivel));
-  return { nota, motivos, pedidas, tenho, faltam, regime, nivel, salario: vaga.salario || salarioDoTexto(vaga.descricao || '') };
+  // de onde veio cada ponto (a pagina mostra ao passar o mouse na nota)
+  const partes = { habilidades: [pHab, 45], cargo: [pCargo, 20], local: [pLocal, 20], nivel: [pNivel, 15] };
+  return { nota, partes, motivos, pedidas, tenho, faltam, regime, nivel, salario: vaga.salario || salarioDoTexto(vaga.descricao || '') };
 }
 
 /** O que mais aparece nas vagas e voce ainda nao tem (para estudar ou mostrar no portfolio). */

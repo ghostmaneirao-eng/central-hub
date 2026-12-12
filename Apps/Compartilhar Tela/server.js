@@ -1,5 +1,6 @@
-// Compartilhar Tela — servidor (2.1.0).
+// Transmitir Tela — servidor (versao em central.json, pacote.versao).
 // node server.js [--open]   (porta 47820 ou PORT; config.json opcional)
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,14 @@ import { createWinAudio } from './lib/winaudio.js';
 import { createWinList } from './lib/winlist.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const VERSAO = '2.1.0';
+// uma fonte so para a versao: a que a Central instala (antes ficava 2.1.0 aqui e 2.0.0 no package.json)
+const VERSAO = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(root, 'central.json'), 'utf8')).pacote.versao;
+  } catch {
+    return '0.0.0';
+  }
+})();
 const WS_POR_IP = 12;
 
 const log = createLogger(path.join(root, 'logs'));

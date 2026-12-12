@@ -22,7 +22,35 @@
     <p class="mut" id="sub">Design gráfico, edição de vídeo e motion design numa lista só.</p>
   </header>
 
+  <dl class="resumo hidden" id="resumo" aria-label="Resumo do dia">
+    <div><dt>Novas hoje</dt><dd id="r-novas" class="num">0</dd></div>
+    <div><dt>Combinam com você</dt><dd id="r-combinam" class="num">0</dd></div>
+    <div><dt>Em andamento</dt><dd id="r-andamento" class="num">0</dd></div>
+  </dl>
+
+  <section class="auto fosco hidden" id="auto" role="status">
+    <span id="auto-txt"></span>
+    <button class="botao primario vidro-azul" id="auto-ver" type="button">Ver</button>
+    <button class="botao icone" id="auto-fechar" type="button" aria-label="Dispensar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </section>
+
   <nav class="filtros" aria-label="Filtrar vagas" id="filtros"></nav>
+
+  <div class="ferramentas hidden" id="ferramentas">
+    <label class="campo-busca">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="busca" type="search" placeholder="Buscar cargo, empresa ou cidade" aria-label="Buscar nas vagas" autocomplete="off">
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <label class="ordem"><span class="mut small">Ordem</span>
+      <select id="ordem" aria-label="Ordenar vagas">
+        <option value="nota">Combina mais</option>
+        <option value="recentes">Mais recentes</option>
+        <option value="salario">Maior salário</option>
+      </select>
+    </label>
+  </div>
+  <p class="atalhos mut small hidden" id="atalhos" aria-hidden="true"><kbd>J</kbd><kbd>K</kbd> andar · <kbd>Enter</kbd> abrir · <kbd>S</kbd> salvar · <kbd>D</kbd> descartar</p>
 
   <section class="melhorar fosco hidden" id="melhorar" aria-labelledby="melhorar-t">
     <h2 id="melhorar-t">Para ir melhor</h2>
@@ -81,7 +109,7 @@
   <div class="folha-corpo" id="folha-corpo"></div>
 </aside>
 
-<div class="toast fosco hidden" id="toast" role="alert"></div>
+<div class="toast fosco hidden" id="toast" role="status"></div>
 <article class="impressao" id="impressao" aria-hidden="true"></article>
 </body>
 </html>

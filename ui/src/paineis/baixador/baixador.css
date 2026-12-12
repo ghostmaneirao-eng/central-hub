@@ -1,0 +1,56 @@
+/* Baixar Midia: arvore de opcoes, skeleton, brilho de chegada, estado vazio e selo da pasta.
+   Movimento so em transform/opacity; tudo some com prefers-reduced-motion. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* skeleton enquanto o link e lido: a miniatura mantem o tamanho dela */
+.vrow .vr-thumb.sk { width: 128px; height: auto; aspect-ratio: 16 / 9; border-radius: 11px; }
+.vrow .vr-info .sk.line { width: 72%; height: 12px; }
+.vrow .vr-info .sk.line.short { width: 36%; margin-top: 8px; }
+
+/* link que acabou de chegar: um brilho atravessa a linha uma vez */
+.vrow.recente { animation: bx-chegou 2.4s var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+.vrow.recente::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--pc, var(--acc)) 28%, transparent) 50%, transparent 70%);
+  transform: translateX(-100%); animation: bx-brilho 1.1s 0.15s cubic-bezier(.4, 0, .2, 1) forwards; }
+@keyframes bx-chegou {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc, var(--acc)) 55%, transparent); }
+  35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--pc, var(--acc)) 45%, transparent), 0 10px 30px -14px var(--pc, var(--acc)); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes bx-brilho { to { transform: translateX(100%); } }
+
+/* arvore de opcoes do Baixar: botoes flutuantes empilhados ao lado das acoes */
+.vrow.com-arvore .vr-hover { opacity: 1; transform: none; pointer-events: auto; }
+.vr-arvore { position: fixed; z-index: 1200; display: grid; gap: 6px; min-width: 260px; }
+.vr-opcao { display: grid; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface, #15161b) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  color: var(--fg); font: inherit; cursor: pointer; box-shadow: 0 12px 32px -12px #000c;
+  transition: border-color .18s ease, background-color .18s ease, transform .16s cubic-bezier(.23, 1, .32, 1); }
+.vr-opcao b { font-size: 13px; font-weight: 600; }
+.vr-opcao small { font-size: 12px; color: var(--mut); }
+.vr-opcao.melhor { border-color: color-mix(in srgb, var(--pc, var(--acc)) 60%, transparent); }
+.vr-opcao.melhor b::after { content: "recomendado"; margin-left: 8px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600;
+  background: color-mix(in srgb, var(--pc, var(--acc)) 20%, transparent); color: var(--pc, var(--acc)); vertical-align: 1px; }
+@media (hover: hover) and (pointer: fine) {
+  .vr-opcao:hover { border-color: var(--pc, var(--acc)); background: color-mix(in srgb, var(--pc, var(--acc)) 10%, var(--surface, #15161b)); }
+}
+.vr-opcao:active { transform: scale(.98); }
+.vr-opcao:focus-visible { outline: 2px solid var(--pc, var(--acc)); outline-offset: 2px; }
+
+/* estado vazio */
+.bx-vazio { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 48px 24px; }
+.bx-vazio h3 { margin: 0; font-size: 16px; }
+.bx-vazio p { max-width: 44ch; margin: 0; }
+.bx-vazio-ico { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 14%, transparent); animation: bx-respira 2.8s ease-in-out infinite; }
+@keyframes bx-respira { 50% { transform: translateY(3px); } }
+.bx-sites { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+.bx-sites span { padding: 4px 10px; border-radius: 999px; font-size: 12px; color: var(--mut); border: 1px solid var(--line); }
+
+/* selo "+N" na pasta: downloads prontos ainda nao vistos */
+.bx-dock .dock-btn .bx-novos { background: var(--ok, #2fbf71); }
+
+@media (prefers-reduced-motion: reduce) {
+  .vrow.recente, .vrow.recente::after, .bx-vazio-ico { animation: none; }
+  .vrow.recente::after { display: none; }
+}

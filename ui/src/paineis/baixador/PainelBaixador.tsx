@@ -1,10 +1,9 @@
-// Painel nativo do Download Media Tool, ex-Baixador de Video (`Ste` + fundo `gte`). Fala com o motor do app pela ponte:
-// `bridge_call` (config, history, analyze, setdir) e `start_bridge` (vigia "watch" e cada "download").
-// O vigia le a aba do navegador e os links copiados; nada e baixado sem o usuario pedir.
-import { listen } from "@tauri-apps/api/event";
+// Painel nativo do Baixar Midia (ex-Baixador de Video). O estado (fila, links achados, historico) mora em
+// `loja.ts` e sobrevive a trocar de tela; o painel so desenha e liga o vigia enquanto esta aberto.
+// O vigia le a aba do navegador e os links copiados (inclusive o que ja estava copiado ao abrir);
+// nada e baixado sem o usuario pedir.
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { chamar } from "../../api";
 import { EASE_PAGINA } from "../../lib/movimento";
 import { abrirPasta, escolherPasta } from "../../lib/projetos";
 import { useTema } from "../../lib/tema";
@@ -23,72 +22,27 @@ import {
   pastaDe,
   plataforma,
   tipoDoMeta,
-  ultimoJson,
   type Biblioteca,
   type ItemArquivado,
-  type Tipo,
 } from "./formato";
 import { voarAte } from "./voar";
-import { LinhaDoVideo } from "./LinhaDoVideo";
+import "./baixador.css";
+import { LinhaDoVideo, opcoesDe } from "./LinhaDoVideo";
+import * as loja from "./loja";
+import type { Vigia } from "./loja";
 
-interface Config {
-  out_dir: string;
-  parallel?: number;
-  ffmpeg?: boolean;
-}
-interface Meta {
-  ev: "meta";
-  title?: string;
-  thumb?: string;
-  duration?: number;
-  kind?: string;
-}
-/** Link achado pelo vigia, ainda nao baixado. */
-interface Achado {
-  url: string;
-  title: string;
-  origem: string;
-  platform?: string;
-  baixado?: boolean;
-  fase: "novo" | "analisando" | "pronto" | "erro";
-  meta?: Meta;
-  jobId?: string;
-}
-interface Job {
-  id: string;
-  foundUrl?: string;
-  url: string;
-  title: string;
-  thumb?: string;
-  duration?: number;
-  kind: Tipo;
-  status: "fila" | "baixando" | "pronto" | "erro";
-  pct: number;
-  msg: string;
-  files: string[];
-  size?: number;
-}
-interface Historico {
-  url: string;
-  title: string;
-  kind: string;
-  when: string;
-  exists: boolean;
-  size?: number;
-  path: string;
-}
-interface Vigia {
-  state: string;
-  app: string;
-  title: string;
-}
 interface Linha {
   id: string;
   plat: string;
   kind: string;
   baixado: boolean;
+  historico: boolean;
   node: React.ReactNode;
 }
+
+/** Brilho de "acabou de chegar" dura isso. */
+const RECENTE_MS = 2400;
+const SITES = ["YouTube", "Instagram", "TikTok", "X", "Pinterest", "Facebook"];
 
 /** Fundo de fios (`gte`). */
 const textoDoVigia = (v: Vigia | null) =>
@@ -106,19 +60,14 @@ const ENTRADA = { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0, t
 
 export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
   const tema = useTema();
+  const e = loja.useBaixador();
   const [vista, setVista] = useState<"lista" | "arquivo">("lista");
-  const [erro, setErro] = useState("");
   const [pastaAberta, setPastaAberta] = useState(false);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [config, setConfig] = useState<Config | null>(null);
-  const [historico, setHistorico] = useState<Historico[]>([]);
-  const [vigia, setVigia] = useState<Vigia | null>(null);
-  const [achados, setAchados] = useState<Achado[]>([]);
   const [filtro, setFiltro] = useState("todos");
   const [lib, setLibBruto] = useState<Biblioteca>(lerBiblioteca);
-  const seq = useRef(0);
-  /** Promessas dos "clique e baixe" esperando o fim de cada job. */
-  const esperando = useRef<Record<string, { ok: () => void; falha: (e: Error) => void }>>({});
+  const [altura, setAltura] = useState(520);
+  const [agora, setAgora] = useState(Date.now());
+  const corpo = useRef<HTMLDivElement>(null);
   const setLib = useCallback((f: (b: Biblioteca) => Biblioteca) => setLibBruto((b) => f(b)), []);
 
   useEffect(() => {
@@ -129,186 +78,95 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
     }
   }, [lib]);
 
-  const ponte = useCallback(async <T,>(args: string[]) => ultimoJson<T>(await chamar<string>("bridge_call", { dir, args })), [dir]);
-  const lerHistorico = useCallback(() => {
-    ponte<{ items: Historico[] }>(["history"])
-      .then((r) => setHistorico(r?.items ?? []))
-      .catch(() => setHistorico([]));
-  }, [ponte]);
+  useEffect(() => loja.abrirPainel(dir), [dir]);
 
+  // a lista ocupa a altura que sobra no painel (nada de 520 px fixos)
   useEffect(() => {
-    ponte<Config>(["config"])
-      .then((c) => c && setConfig(c))
-      .catch(() => {});
-    lerHistorico();
-  }, [ponte, lerHistorico]);
+    const el = corpo.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setAltura(Math.max(240, el.clientHeight - 56)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  // Vigia do navegador enquanto o painel estiver aberto.
+  // o brilho de "acabou de chegar" precisa de um relogio enquanto ha algum recente
+  const temRecente = e.achados.some((a) => agora - a.chegou < RECENTE_MS);
   useEffect(() => {
-    chamar("start_bridge", { id: "bxw", dir, args: ["watch"] }).catch((e) => setVigia({ state: "erro", app: "", title: String(e) }));
-    return () => {
-      chamar("stop_process", { id: "bxw" }).catch(() => {});
-    };
-  }, [dir]);
+    if (!temRecente) return;
+    const t = setTimeout(() => setAgora(Date.now()), RECENTE_MS);
+    return () => clearTimeout(t);
+  }, [temRecente, e.achados]);
+  useEffect(() => setAgora(Date.now()), [e.achados.length]);
 
+  // download pronto: a miniatura voa ate a pasta
+  const prontos = useRef(new Set<string>());
   useEffect(() => {
-    const fora = [
-      listen<{ id: string; line: string }>("proc-log", ({ payload: p }) => {
-        if (p.id === "bxw") {
-          if (!p.line.startsWith("{")) return;
-          let ev: { ev: string; state?: string; app?: string; title?: string; url?: string; origem?: string; platform?: string; baixado?: boolean };
-          try {
-            ev = JSON.parse(p.line);
-          } catch {
-            return;
-          }
-          if (ev.ev === "watch") setVigia({ state: ev.state ?? "", app: ev.app ?? "", title: ev.title ?? "" });
-          else if (ev.ev === "found" && ev.url) {
-            const novo: Achado = { url: ev.url, title: ev.title ?? "", origem: ev.origem ?? "aba", platform: ev.platform, baixado: ev.baixado, fase: "novo" };
-            setAchados((a) => (a.some((x) => x.url === novo.url) ? a : [novo, ...a].slice(0, 12)));
-          }
-          return;
-        }
-        if (!p.id.startsWith("bx-") || !p.line.startsWith("{")) return;
-        let ev: { ev: string; msg?: string; files?: string[]; size?: number };
-        try {
-          ev = JSON.parse(p.line);
-        } catch {
-          return;
-        }
-        const id = p.id;
-        if (ev.ev === "done") {
-          esperando.current[id]?.ok();
-          delete esperando.current[id];
-          setTimeout(lerHistorico, 400);
-          voarAte(document.querySelector(`[data-marca="${id}"] .vr-thumb`), document.querySelector('.bx-dock [aria-label="Pasta dos downloads"]'));
-        }
-        if (ev.ev === "error") {
-          esperando.current[id]?.falha(new Error(ev.msg ?? "falhou"));
-          delete esperando.current[id];
-        }
-        setJobs((js) =>
-          js.map((j) => {
-            if (j.id !== id) return j;
-            if (ev.ev === "status") {
-              const m = /(\d+)%/.exec(ev.msg ?? "");
-              return { ...j, status: "baixando", msg: ev.msg ?? "", pct: m ? +m[1] : j.pct };
-            }
-            if (ev.ev === "done") return { ...j, status: "pronto", pct: 100, msg: "Pronto", files: ev.files ?? [], size: ev.size };
-            if (ev.ev === "error") return { ...j, status: "erro", msg: ev.msg ?? "falhou" };
-            return j;
-          }),
-        );
-      }),
-      listen<{ id: string }>("proc-exit", ({ payload: p }) => {
-        if (!p.id.startsWith("bx-")) return;
-        esperando.current[p.id]?.falha(new Error("o download parou"));
-        delete esperando.current[p.id];
-        setJobs((js) => js.map((j) => (j.id === p.id && j.status !== "pronto" && j.status !== "erro" ? { ...j, status: "erro", msg: j.msg || "o download parou" } : j)));
-      }),
-    ];
-    return () => fora.forEach((f) => f.then((u) => u()));
-  }, [lerHistorico]);
-
-  // Fila: comeca o proximo enquanto houver vaga (config.parallel, padrao 2).
-  useEffect(() => {
-    const vagas = config?.parallel ?? 2;
-    const rodando = jobs.filter((j) => j.status === "baixando").length;
-    const proximo = jobs.find((j) => j.status === "fila");
-    if (!proximo || rodando >= vagas) return;
-    setJobs((js) => js.map((j) => (j.id === proximo.id ? { ...j, status: "baixando", msg: "Conectando…" } : j)));
-    chamar("start_bridge", { id: proximo.id, dir, args: ["download", proximo.url, proximo.kind] }).catch((e) =>
-      setJobs((js) => js.map((j) => (j.id === proximo.id ? { ...j, status: "erro", msg: String(e) } : j))),
-    );
-  }, [jobs, config, dir]);
-
-  // Le os metadados de um link novo por vez.
-  useEffect(() => {
-    if (achados.some((a) => a.fase === "analisando")) return;
-    const a = achados.find((x) => x.fase === "novo");
-    if (!a) return;
-    setAchados((xs) => xs.map((x) => (x.url === a.url ? { ...x, fase: "analisando" } : x)));
-    ponte<Meta>(["analyze", a.url])
-      .then((m) => setAchados((xs) => xs.map((x) => (x.url === a.url ? (m && m.ev === "meta" ? { ...x, meta: m, title: m.title || x.title, fase: "pronto" } : { ...x, fase: "erro" }) : x))))
-      .catch(() => setAchados((xs) => xs.map((x) => (x.url === a.url ? { ...x, fase: "erro" } : x))));
-  }, [achados, ponte]);
-
-  function enfileirar(i: { url: string; title?: string; thumb?: string; duration?: number }, kind: Tipo, foundUrl?: string) {
-    const id = `bx-${Date.now()}-${seq.current++}`;
-    setJobs((js) => [{ foundUrl, id, url: i.url, title: i.title || i.url, thumb: i.thumb, duration: i.duration, kind, status: "fila", pct: 0, msg: "Na fila", files: [] }, ...js]);
-    return id;
-  }
-  const baixarAchado = (a: Achado) =>
-    new Promise<void>((ok, falha) => {
-      const id = enfileirar({ url: a.url, title: a.meta?.title || a.title, thumb: a.meta?.thumb, duration: a.meta?.duration }, tipoDoMeta(a.meta?.kind), a.url);
-      esperando.current[id] = { ok, falha };
-      setAchados((xs) => xs.map((x) => (x.url === a.url ? { ...x, jobId: id } : x)));
+    e.jobs.forEach((j) => {
+      if (j.status !== "pronto" || prontos.current.has(j.id)) return;
+      prontos.current.add(j.id);
+      voarAte(document.querySelector(`[data-marca="${j.id}"] .vr-thumb`), document.querySelector('.bx-dock [aria-label="Pasta dos downloads"]'));
     });
-  const cancelar = (id: string) => {
-    chamar("stop_process", { id }).catch(() => {});
-    delete esperando.current[id];
-    setJobs((js) => js.filter((j) => j.id !== id));
-    setAchados((xs) => xs.map((x) => (x.jobId === id ? { ...x, jobId: undefined } : x)));
-  };
-  const tirarAchado = (url: string) => setAchados((xs) => xs.filter((x) => x.url !== url));
+  }, [e.jobs]);
+
   const arquivar = (i: Omit<ItemArquivado, "col">) => setLib((b) => (b.items.some((x) => x.url === i.url) ? b : { ...b, items: [{ ...i, col: null }, ...b.items] }));
-  const baixarArquivados = (itens: ItemArquivado[]) => itens.forEach((i) => enfileirar(i, tipoDoMeta(i.kind)));
+  const baixarArquivados = (itens: ItemArquivado[]) => itens.forEach((i) => loja.enfileirar(i, tipoDoMeta(i.kind)));
 
   async function trocarPasta() {
     const p = await escolherPasta();
-    if (!p) return;
-    const r = await ponte<{ ev: string; out_dir?: string; msg?: string }>(["setdir", p]).catch(() => null);
-    if (r && r.ev === "config") setConfig((c) => c && { ...c, out_dir: r.out_dir ?? c.out_dir });
-    else setErro(r?.msg ?? "não consegui trocar a pasta");
+    if (p) await loja.trocarPasta(p);
   }
 
   const cor = `hsl(${hue} 85% 58%)`;
   const linhas = useMemo(() => {
     const out: Linha[] = [];
-    achados.forEach((a) => {
+    e.achados.forEach((a) => {
       const lendo = a.fase === "analisando" || a.fase === "novo";
       const kind = a.meta?.kind ?? "video";
-      const job = jobs.find((j) => j.id === a.jobId);
+      const job = e.jobs.find((j) => j.id === a.jobId);
       const pronto = job?.status === "pronto";
       const falhou = job?.status === "erro";
+      const ativo = job?.status === "baixando" || job?.status === "fila";
       out.push({
         id: "f:" + a.url,
         plat: a.platform || plataforma(a.url),
         kind,
         baixado: pronto,
+        historico: false,
         node: (
           <LinhaDoVideo
             marca={a.jobId}
             thumb={a.meta?.thumb}
             cor={cor}
             kind={kind}
-            estado={pronto ? "pronto" : job?.status === "baixando" || job?.status === "fila" ? job.status : lendo ? "lendo" : a.fase === "erro" || falhou ? "erro" : "novo"}
+            recente={agora - a.chegou < RECENTE_MS}
+            estado={pronto ? "pronto" : ativo ? job!.status : lendo ? "lendo" : a.fase === "erro" || falhou ? "erro" : "novo"}
             pct={job?.pct}
             titulo={a.meta?.title || a.title || a.url}
             linha={
               pronto
                 ? linhaDoItem(kind, job?.size, a.meta?.duration, "Baixado")
-                : job?.status === "baixando" || job?.status === "fila"
-                  ? `${job.pct ? job.pct + "%" : job.status === "fila" ? "Na fila" : "Baixando"} · ${linhaDoItem(kind)}`
+                : ativo
+                  ? [job!.pct ? job!.pct + "%" : job!.status === "fila" ? "Na fila" : "Baixando", job!.ritmo, job!.ritmo ? "" : linhaDoItem(kind)].filter(Boolean).join(" · ")
                   : falhou
-                    ? `${job?.msg || "Falhou"}`
-                  : lendo
-                    ? "Lendo o link…"
-                    : a.fase === "erro"
-                      ? "Não consegui ler este link"
-                      : linhaDoItem(kind, 0, a.meta?.duration, a.baixado ? "Já baixado" : ORIGEM[a.origem])
+                    ? job?.msg || "Falhou"
+                    : lendo
+                      ? "Lendo o link…"
+                      : a.fase === "erro"
+                        ? "Não consegui ler este link"
+                        : linhaDoItem(kind, 0, a.meta?.duration, a.baixado ? "Já baixado" : ORIGEM[a.origem])
             }
             erro={a.fase === "erro" || falhou}
-            baixar={!pronto && !lendo && a.fase !== "erro" ? () => baixarAchado(a) : undefined}
-            cancelar={a.jobId && !pronto ? () => cancelar(a.jobId!) : undefined}
-            aoApagar={() => tirarAchado(a.url)}
+            opcoes={opcoesDe(kind, a.meta?.duration)}
+            baixar={!pronto && !lendo && a.fase !== "erro" ? (f) => loja.baixarAchado(a, f) : undefined}
+            cancelar={a.jobId && !pronto ? () => loja.cancelar(a.jobId!) : undefined}
+            aoApagar={() => loja.tirarAchado(a.url)}
             aoArquivar={() => {
               arquivar({ url: a.url, title: a.meta?.title || a.title, thumb: a.meta?.thumb, platform: a.platform, kind, duration: a.meta?.duration });
-              tirarAchado(a.url);
+              loja.tirarAchado(a.url);
             }}
           >
             {pronto && job?.files[0] && (
-              <button className="ibtn round" title="Abrir pasta" onClick={() => abrirPasta(pastaDe(job.files[0]))}>
+              <button className="ibtn round" title="Abrir pasta" aria-label="Abrir pasta" onClick={() => abrirPasta(pastaDe(job.files[0]))}>
                 {Icone.folder}
               </button>
             )}
@@ -316,7 +174,7 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
         ),
       });
     });
-    jobs
+    e.jobs
       .filter((j) => !j.foundUrl)
       .forEach((j) => {
         out.push({
@@ -324,11 +182,12 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
           plat: plataforma(j.url),
           kind: j.kind,
           baixado: j.status === "pronto",
+          historico: false,
           node: (
             <LinhaDoVideo
               marca={j.id}
               thumb={j.thumb}
-              cor={j.status === "erro" ? "#ff5d6c" : cor}
+              cor={j.status === "erro" ? "var(--red)" : cor}
               kind={j.kind}
               estado={j.status}
               pct={j.pct}
@@ -336,42 +195,38 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
               erro={j.status === "erro"}
               linha={
                 j.status === "baixando"
-                  ? `${j.pct ? j.pct + "%" : "Baixando"} · ${linhaDoItem(j.kind)}`
+                  ? [j.pct ? j.pct + "%" : "Baixando", j.ritmo || linhaDoItem(j.kind)].join(" · ")
                   : j.status === "erro"
                     ? j.msg
                     : linhaDoItem(j.kind, j.size, j.duration, j.status === "fila" ? "Na fila" : undefined)
               }
-              aoApagar={() => {
-                if (j.status === "baixando") chamar("stop_process", { id: j.id }).catch(() => {});
-                delete esperando.current[j.id];
-                setJobs((js) => js.filter((x) => x.id !== j.id));
-              }}
+              aoApagar={() => loja.tirarJob(j.id)}
               aoArquivar={() => {
                 arquivar({ url: j.url, title: j.title, thumb: j.thumb, kind: j.kind, duration: j.duration });
-                setJobs((js) => js.filter((x) => x.id !== j.id));
+                loja.tirarJob(j.id);
               }}
             >
               {(j.status === "baixando" || j.status === "fila") && (
-                <button className="ibtn round" title="Cancelar o download" aria-label="Cancelar o download" onClick={() => cancelar(j.id)}>
-                  ✕
+                <button className="ibtn round" title="Cancelar o download" aria-label="Cancelar o download" onClick={() => loja.cancelar(j.id)}>
+                  {Icone.x}
                 </button>
               )}
               {j.status === "pronto" && j.files[0] && (
-                <button className="ibtn round" title="Abrir pasta" onClick={() => abrirPasta(pastaDe(j.files[0]))}>
+                <button className="ibtn round" title="Abrir pasta" aria-label="Abrir pasta" onClick={() => abrirPasta(pastaDe(j.files[0]))}>
                   {Icone.folder}
                 </button>
               )}
               {j.status === "erro" && (
-                <button className="ibtn round" title="Tentar de novo" onClick={() => setJobs((js) => js.map((x) => (x.id === j.id ? { ...x, status: "fila", pct: 0, msg: "Na fila" } : x)))}>
-                  {Icone.play}
+                <button className="ibtn round" title="Tentar de novo" aria-label="Tentar de novo" onClick={() => loja.tentarDeNovo(j.id)}>
+                  <Desenho name="refresh" size={16} stroke={1.8} />
                 </button>
               )}
             </LinhaDoVideo>
           ),
         });
       });
-    const emJob = new Set(jobs.map((j) => j.url));
-    historico
+    const emJob = new Set(e.jobs.map((j) => j.url));
+    e.historico
       .filter((h) => !emJob.has(h.url))
       .forEach((h) => {
         out.push({
@@ -379,9 +234,10 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
           plat: plataforma(h.url),
           kind: h.kind,
           baixado: h.exists,
+          historico: true,
           node: (
             <LinhaDoVideo
-              cor="#3b9cff"
+              cor="var(--acc, #3b9cff)"
               kind={h.kind}
               estado={h.exists ? "pronto" : "gone"}
               titulo={h.title}
@@ -389,7 +245,7 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
               aoArquivar={() => arquivar({ url: h.url, title: h.title, kind: h.kind })}
             >
               {h.exists && (
-                <button className="ibtn round" title="Abrir a pasta" onClick={() => abrirPasta(pastaDe(h.path))}>
+                <button className="ibtn round" title="Abrir a pasta" aria-label="Abrir a pasta" onClick={() => abrirPasta(pastaDe(h.path))}>
                   {Icone.folder}
                 </button>
               )}
@@ -399,34 +255,33 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
       });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [achados, jobs, historico, hue]);
+  }, [e.achados, e.jobs, e.historico, hue, agora]);
 
-  // Filtros que existem na lista: Baixados, por plataforma e por tipo, com contagem.
+  // Filtros: "Agora" (o que o vigia achou e a fila) e "Histórico"; plataforma e tipo valem para os dois.
+  // A contagem de cada filtro e exatamente o que ele mostra.
+  const passa = (l: Linha, f: string) =>
+    f === "todos" ? !l.historico : f === "historico" ? l.historico : f === "baixados" ? l.baixado : f.startsWith("p:") ? l.plat === f.slice(2) : f.startsWith("k:") ? l.kind === f.slice(2) : true;
   const filtros = useMemo(() => {
-    const m = new Map<string, { rot: string; n: number }>();
-    const somar = (k: string, rot: string) => m.set(k, { rot, n: (m.get(k)?.n ?? 0) + 1 });
+    const m = new Map<string, string>();
+    m.set("todos", "Agora");
+    if (linhas.some((l) => l.historico)) m.set("historico", "Histórico");
+    if (linhas.some((l) => l.baixado)) m.set("baixados", "Baixados");
     linhas.forEach((l) => {
-      if (l.baixado) somar("baixados", "Baixados");
-      if (l.plat) somar("p:" + l.plat, NOME_DA_PLATAFORMA[l.plat] ?? l.plat);
-      if (FILTRO_DO_TIPO[l.kind]) somar("k:" + l.kind, FILTRO_DO_TIPO[l.kind]);
+      if (l.plat) m.set("p:" + l.plat, NOME_DA_PLATAFORMA[l.plat] ?? l.plat);
+      if (FILTRO_DO_TIPO[l.kind]) m.set("k:" + l.kind, FILTRO_DO_TIPO[l.kind]);
     });
-    return [...m.entries()].map(([k, v]) => ({ k, ...v }));
+    return [...m.entries()].map(([k, rot]) => ({ k, rot, n: linhas.filter((l) => passa(l, k)).length }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linhas]);
   useEffect(() => {
     if (filtro !== "todos" && !filtros.some((f) => f.k === filtro)) setFiltro("todos");
   }, [filtros, filtro]);
-  // "Todos" esconde o historico; os filtros o incluem.
-  const visiveis = useMemo(
-    () =>
-      linhas.filter((l) =>
-        filtro === "baixados" ? l.baixado : filtro.startsWith("p:") ? l.plat === filtro.slice(2) : filtro.startsWith("k:") ? l.kind === filtro.slice(2) : !l.id.startsWith("h:"),
-      ),
-    [linhas, filtro],
-  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const visiveis = useMemo(() => linhas.filter((l) => passa(l, filtro)), [linhas, filtro]);
 
   return (
     <div className="bx">
-      <div className="bx-body">
+      <div className="bx-body" ref={corpo}>
         <AnimatePresence mode="wait" initial={false}>
           {vista === "arquivo" ? (
             <motion.div key="arq" {...ENTRADA}>
@@ -434,12 +289,9 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
             </motion.div>
           ) : (
             <motion.div key="lista" className="bx-grid" {...ENTRADA}>
-              {erro && <p className="err">{erro}</p>}
-              {filtros.length > 0 && (
+              {e.erro && <p className="err">{e.erro}</p>}
+              {linhas.length > 0 && (
                 <div className="bx-filtros" role="tablist" aria-label="Filtrar a lista">
-                  <button role="tab" aria-selected={filtro === "todos"} className={filtro === "todos" ? "on" : ""} onClick={() => setFiltro("todos")}>
-                    Todos
-                  </button>
                   {filtros.map((f) => (
                     <button key={f.k} role="tab" aria-selected={filtro === f.k} className={filtro === f.k ? "on" : ""} onClick={() => setFiltro(f.k)}>
                       {f.rot} <em>{f.n}</em>
@@ -448,22 +300,55 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
                 </div>
               )}
               {visiveis.length > 0 ? (
-                <ListaAnimada items={visiveis} chave={(l) => l.id} renderItem={(l) => l.node} frame={false} theme={tema} width="100%" maxHeight={520} gap={8} itemClassName="bx-al-item" showGradients />
+                <>
+                  <ListaAnimada items={visiveis} chave={(l) => l.id} renderItem={(l) => l.node} frame={false} theme={tema} width="100%" maxHeight={altura} gap={8} itemClassName="bx-al-item" showGradients />
+                  {e.descartados > 0 && filtro === "todos" && <p className="muted small center">+ {e.descartados} link(s) mais antigos saíram da lista</p>}
+                </>
+              ) : linhas.length ? (
+                <p className="muted center pad">Nada neste filtro.</p>
               ) : (
-                <p className="muted center pad">{linhas.length ? "Nada neste filtro." : "Copie um link ou abra um vídeo no navegador: ele aparece aqui sozinho."}</p>
+                <motion.div className="bx-vazio" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE_PAGINA } }}>
+                  <span className="bx-vazio-ico" aria-hidden="true">
+                    <Desenho name="down" size={28} stroke={1.6} />
+                  </span>
+                  <h3>Pronto para pegar seus vídeos</h3>
+                  <p className="muted">Abra um vídeo no navegador ou copie um link: ele aparece aqui sozinho, já com título e miniatura. Nada é baixado sem você pedir.</p>
+                  <div className="bx-sites">
+                    {SITES.map((s, i) => (
+                      <motion.span key={s} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.15 + i * 0.05, duration: 0.3, ease: EASE_PAGINA } }}>
+                        {s}
+                      </motion.span>
+                    ))}
+                  </div>
+                </motion.div>
               )}
             </motion.div>
           )}
         </AnimatePresence>
       </div>
       <div className="bx-dock">
-        <span className={`dest${vigia?.state === "navegador" ? " on" : ""}`} title="O vigia lê a aba aberta do navegador e os links que você copia e põe na lista. Nada é baixado sem você pedir.">
+        <span className={`dest${e.vigia?.state === "navegador" ? " on" : ""}`} title="O vigia lê a aba aberta do navegador e os links que você copia e põe na lista. Nada é baixado sem você pedir.">
           <i className="dot" />
-          {textoDoVigia(vigia)}
-          {config && !config.ffmpeg ? " · sem FFmpeg: não converte" : ""}
+          {textoDoVigia(e.vigia)}
+          {e.config && !e.config.ffmpeg ? " · sem FFmpeg: não converte" : ""}
         </span>
-        <button className="dock-btn" title="Pasta dos downloads" aria-label="Pasta dos downloads" onClick={() => setPastaAberta(true)}>
+        <button
+          className="dock-btn"
+          title="Pasta dos downloads"
+          aria-label="Pasta dos downloads"
+          onClick={() => {
+            loja.verNovos();
+            setPastaAberta(true);
+          }}
+        >
           <Desenho name="folder" size={20} stroke={1.7} />
+          <AnimatePresence>
+            {e.novos > 0 && (
+              <motion.em key={e.novos} className="bx-novos" initial={{ scale: 0.4, y: 6, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1, transition: { type: "spring", stiffness: 520, damping: 18, delay: 0.7 } }} exit={{ scale: 0.4, opacity: 0 }}>
+                +{e.novos}
+              </motion.em>
+            )}
+          </AnimatePresence>
         </button>
         <button
           className={`dock-btn${vista === "arquivo" ? " on" : ""}`}
@@ -482,14 +367,14 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
             <div className="bx-pasta">
               <h3>Pasta dos downloads</h3>
               <p className="muted small">Todos os vídeos, áudios e imagens baixados são salvos aqui:</p>
-              <code className="caminho">{config?.out_dir ?? "…"}</code>
-              {erro && <p className="err">{erro}</p>}
+              <code className="caminho">{e.config?.out_dir ?? "…"}</code>
+              {e.erro && <p className="err">{e.erro}</p>}
               <div className="row">
                 <Botao variant="primary" onClick={trocarPasta}>
                   Escolher outra pasta…
                 </Botao>
-                {config && (
-                  <Botao variant="secondary" onClick={() => abrirPasta(config.out_dir)}>
+                {e.config && (
+                  <Botao variant="secondary" onClick={() => abrirPasta(e.config!.out_dir)}>
                     Abrir a pasta
                   </Botao>
                 )}

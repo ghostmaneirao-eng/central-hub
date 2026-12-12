@@ -65,6 +65,7 @@ ICON_PATH = os.path.join(APP_DIR, "icone.ico")
 APP_ID = "Central.DownloadTool"
 CREATE_NO_WINDOW = 0x08000000 if IS_WIN else 0
 MAX_CARDS = 40
+QUALIDADE_MAXIMA = False  # a ponte liga para o tipo "video-max" (resolucao maxima em vez de H.264)
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -1322,7 +1323,13 @@ def baixar_midia(url, kind, work, cookies, ffmpeg, emit, ctl=None):
             total = d.get("total_bytes") or d.get("total_bytes_estimate")
             feito = d.get("downloaded_bytes", 0)
             if total:
-                emit("status", f"Baixando {feito * 100 / total:.0f}%")
+                extra = ""
+                vel, eta = d.get("speed"), d.get("eta")
+                if vel:
+                    extra += f" · {vel / 1048576:.1f} MB/s".replace(".", ",")
+                if eta is not None and eta >= 0:
+                    extra += f" · faltam {int(eta) // 60}:{int(eta) % 60:02d}"
+                emit("status", f"Baixando {feito * 100 / total:.0f}%{extra}")
         elif d.get("status") == "finished":
             emit("status", "Processando…")
 
@@ -1344,7 +1351,11 @@ def baixar_midia(url, kind, work, cookies, ffmpeg, emit, ctl=None):
 
     if kind == "video":
         opts["format_sort"] = ["res", "fps", "codec:h264:av1:vp9", "br"]
-        if ffmpeg:
+        if ffmpeg and QUALIDADE_MAXIMA:
+            # resolucao maxima (4K/8K costuma ser VP9/AV1): melhor imagem, mas o Premiere pode nao abrir
+            opts["format"] = "bv*+ba/b"
+            opts["merge_output_format"] = "mp4"
+        elif ffmpeg:
             # H.264 + AAC primeiro: o Premiere (Windows) não abre AV1/VP9 e mostra só o áudio
             opts["format"] = "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/bv*+ba/b"
             opts["merge_output_format"] = "mp4"

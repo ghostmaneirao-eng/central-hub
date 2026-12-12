@@ -1,6 +1,7 @@
 // Discord Faixas OBS. Porta 47835.
 // Uma voz por faixa do OBS (Browser Source com "Reroute audio"), backup WAV, soundboard, ducking e fatiar.
 import http from "node:http";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,7 +43,9 @@ const alertas = new Map(); // chave -> msg
 let sessao = null;          // { pasta, inicioMs, wavs: Map, extras:Set, graves, pausaDesde }
 let verificacao = null;
 const fat = { ...{ ativo: false, cadaMinutos: 15, modo: "gravacao", esperarSilencioSeg: 10, porTamanhoGB: 0, cortarExtras: true }, ...(cfg.fatiar || {}) };
-const fatEstado = { partes: 1, ultimoCorteMs: 0, aguardandoSilencio: false, cortes: [] };
+const fatEstado = { partes: 1, ultimoCorteMs: 0, pausaNoCorteMs: 0, aguardandoSilencio: false, cortes: [] };
+let ultimaGravacao = null; // { fim, duracaoS, partes, videos, pasta, estado } da ultima gravacao, para o cartao do painel
+const cortou = () => { fatEstado.ultimoCorteMs = Date.now(); fatEstado.pausaNoCorteMs = sessao?.pausadoMs || 0; };
 const nomeFonte = (p) => `Voz - ${p.nome}`.slice(0, 60);
 
 function vagas() {
@@ -111,7 +114,14 @@ function aoFalar(id, falando) {
 }
 
 // Autocura: quem fala ha 3 s sem a pagina do OBS acusar audio -> religa, recarrega, recria, alerta.
+// Uma rodada por vez: com o OBS lento, a proxima comecava antes e pulava etapas.
+let curando = false;
 setInterval(async () => {
+  if (curando) return;
+  curando = true;
+  try { await autocura(); } finally { curando = false; }
+}, 2000);
+async function autocura() {
   for (const p of pessoas.values()) {
     if (p.extra || !p.presente || !obs.conectado) continue;
     const semOuvir = p.falandoDesde && Date.now() - p.falandoDesde > 3000 && Date.now() - p.ultimoOuvido > 3000;
@@ -123,7 +133,7 @@ setInterval(async () => {
     else { alertas.set(`semaudio:${p.id}`, `${p.nome}: o OBS não está recebendo a voz. O backup em WAV continua gravando.`); if (sessao) sessao.graves++; }
     p.falandoDesde = Date.now();
   }
-}, 2000);
+}
 
 // ── gravacao, backup e conferencia ───────────────────────────────────────────
 async function aoGravacao(e) {
@@ -132,7 +142,7 @@ async function aoGravacao(e) {
     const pasta = path.join(RAIZ, cfg.pastaBackup || "backup", new Date().toISOString().replace(/[:.]/g, "-"));
     fs.mkdirSync(pasta, { recursive: true });
     sessao = { pasta, inicioMs: Date.now(), pausadoMs: 0, pausaDesde: 0, wavs: new Map(), extras: new Set([...pessoas.values()].filter((p) => p.extra).map((p) => p.nome)), graves: 0, videos: new Set([e.outputPath]) };
-    Object.assign(fatEstado, { partes: 1, ultimoCorteMs: Date.now(), cortes: [] });
+    Object.assign(fatEstado, { partes: 1, ultimoCorteMs: Date.now(), pausaNoCorteMs: 0, cortes: [] });
     fs.writeFileSync(ARQ_SESSAO, JSON.stringify({ pasta, inicioMs: sessao.inicioMs }));
     log("Gravação iniciada: backup em " + pasta);
   } else if (st === "OBS_WEBSOCKET_OUTPUT_PAUSED" && sessao) {
@@ -141,11 +151,13 @@ async function aoGravacao(e) {
     sessao.pausadoMs += Date.now() - sessao.pausaDesde; sessao.pausaDesde = 0;
   } else if (st === "OBS_WEBSOCKET_OUTPUT_STOPPED" && sessao) {
     const s = sessao; sessao = null;
+    s.videos.add(e.outputPath);
     s.duracaoS = (Date.now() - s.inicioMs - s.pausadoMs - (s.pausaDesde ? Date.now() - s.pausaDesde : 0)) / 1000;
     s.videos.add(e.outputPath);
     for (const w of s.wavs.values()) w.fechar();
     fs.rmSync(ARQ_SESSAO, { force: true });
     for (const [id, p] of pessoas) if (!p.presente) { pessoas.delete(id); obs.removerFonte(nomeFonte(p)).catch(() => {}); }
+    ultimaGravacao = { fim: Date.now(), duracaoS: Math.round(s.duracaoS), partes: fatEstado.partes, videos: [...s.videos].filter(Boolean), pasta: s.pasta };
     await conferir(s);
   }
 }
@@ -184,21 +196,31 @@ function proximoCorteMs() {
   if (!fat.ativo || !obs.gravacao.ativa) return null;
   const passo = fat.cadaMinutos * 60000;
   if (fat.modo === "relogio") { const agora = Date.now(); return passo - (agora % passo); }
-  return Math.max(0, fatEstado.ultimoCorteMs + passo - Date.now() - (sessao?.pausadoMs || 0));
+  // so a pausa feita DEPOIS do ultimo corte empurra o proximo (antes descontava a pausa da gravacao inteira)
+  const pausaDestaParte = (sessao?.pausadoMs || 0) - fatEstado.pausaNoCorteMs;
+  return Math.max(0, fatEstado.ultimoCorteMs + passo - Date.now() + pausaDestaParte);
 }
 setInterval(async () => {
   if (!fat.ativo || !obs.gravacao.ativa || obs.gravacao.pausada) { fatEstado.aguardandoSilencio = false; return; }
   const porTamanho = fat.porTamanhoGB > 0 && obs.gravacao.bytes > fat.porTamanhoGB * 1024 ** 3 * fatEstado.partes;
   const falta = proximoCorteMs();
-  if (!(porTamanho || (falta !== null && falta <= 0) || (fat.modo === "relogio" && falta < 1000))) return;
+  const relogioJaCortou = fat.modo === "relogio" && Date.now() - fatEstado.ultimoCorteMs < 5000; // a janela de 1 s pegava 2 voltas de 500 ms
+  if (relogioJaCortou || !(porTamanho || (falta !== null && falta <= 0) || (fat.modo === "relogio" && falta < 1000))) return;
   const alguemFalando = [...pessoas.values()].some((p) => Date.now() - p.ultimoPcm < 400);
   if (alguemFalando && fat.esperarSilencioSeg > 0) {
     fatEstado.aguardandoSilencio = fatEstado.aguardandoSilencio || Date.now();
     if (Date.now() - fatEstado.aguardandoSilencio < fat.esperarSilencioSeg * 1000) return;
   }
   fatEstado.aguardandoSilencio = false;
-  fatEstado.ultimoCorteMs = Date.now();
-  await obs.fatiarAgora().catch((e) => alertas.set("fatiar", "Não consegui fatiar: " + e.message + " (OBS 30.2+ e MKV/MP4 híbrido)"));
+  cortou();
+  try {
+    await obs.fatiarAgora();
+    alertas.delete("fatiar");
+  } catch (e) {
+    // tenta de novo em 30 s em vez de esperar o intervalo inteiro
+    fatEstado.ultimoCorteMs = Date.now() - fat.cadaMinutos * 60000 + 30000;
+    alertas.set("fatiar", "Não consegui fatiar: " + e.message + " (OBS 30.2+ e MKV/MP4 híbrido). Tento de novo em 30 s.");
+  }
 }, 500);
 
 // ── soundboard ───────────────────────────────────────────────────────────────
@@ -245,7 +267,7 @@ function estado() {
   const livres = vagasLivres();
   return {
     obs: obs.conectado, discord: !!voz?.pronto,
-    gravacao: obs.gravacao, partesAgora: fatEstado.partes, captura: null, atalhos: [],
+    gravacao: obs.gravacao, partesAgora: fatEstado.partes, ultimaGravacao,
     alertas: [...alertas].map(([chave, msg]) => ({ chave, msg })),
     fatiar: { ...fat, rodando: fat.ativo && obs.gravacao.ativa, partes: fatEstado.partes, proximoEmMs: proximoCorteMs(), aguardandoSilencio: !!fatEstado.aguardandoSilencio, gravando: obs.gravacao.ativa, pausada: obs.gravacao.pausada },
     sessao: sessao ? { ativa: true, extras: [...sessao.extras], graves: sessao.graves } : { ativa: false },
@@ -254,24 +276,47 @@ function estado() {
       id: p.id, nome: p.nome, faixa: p.faixa, canal: p.canal, extra: p.extra, presente: p.presente, db: p.db, mudo: p.mudo,
       estado: p.alertaNivel >= 4 ? "alerta" : Date.now() - p.ultimoOuvido < 1500 ? "ouvido" : p.falandoDesde ? "falando" : null,
     })),
-    faixas: { livres: livres.map((v) => `${v.faixa}${v.canal === "M" ? "" : v.canal}`), total: vagas().length, semLivre: livres.length === 0 },
+    faixas: { livres: livres.map((v) => `${v.faixa}${v.canal === "M" ? "" : v.canal}`), total: vagas().length, semLivre: livres.length === 0,
+      mapa: vagas().map((v) => { const p = [...pessoas.values()].find((x) => x.faixa === v.faixa && x.canal === v.canal); return { faixa: v.faixa, canal: v.canal, pessoa: p ? { id: p.id, nome: p.nome, presente: p.presente } : null }; }) },
     duck: cfg.duck,
   };
 }
 
+function numero(v, min, max, nome) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${nome}: use um número entre ${min} e ${max}.`);
+  return n;
+}
+// Abre no Explorer so caminhos que o proprio servidor guardou (nunca um caminho vindo do pedido).
+function abrirNoExplorer(qual) {
+  const u = ultimaGravacao; if (!u) throw new Error("Nenhuma gravação ainda.");
+  const alvo = qual === "backup" ? u.pasta : u.videos[u.videos.length - 1];
+  if (!alvo || !fs.existsSync(alvo)) throw new Error(qual === "backup" ? "O backup já foi apagado (estava tudo certo)." : "Não achei o vídeo.");
+  spawn("explorer.exe", qual === "backup" ? [alvo] : ["/select,", alvo], { detached: true, stdio: "ignore" }).unref();
+  return { ok: true };
+}
+
 const rotas = {
+  "POST /api/abrir": (b) => abrirNoExplorer(b.qual),
   "GET /api/estado": () => estado(),
   "POST /api/alerta": (b) => { alertas.delete(b.chave); return { ok: true }; },
   "POST /api/audio": async (b) => {
     const p = pessoas.get(b.id); if (!p) throw new Error("Pessoa não está no canal.");
+    if (b.db !== undefined) b.db = numero(b.db, -60, 10, "Volume");
     if (typeof b.db === "number") { await obs.volume(nomeFonte(p), b.db); p.db = b.db; }
     if (typeof b.mudo === "boolean") { await obs.mudo(nomeFonte(p), b.mudo); p.mudo = b.mudo; }
     return { ok: true };
   },
-  "POST /api/duck": async (b) => { for (const k of ["ativo", "threshold", "ratio"]) if (b[k] !== undefined) cfg.duck[k] = b[k]; salvarCfg({ duck: cfg.duck }); await obs.aplicarDuck(cfg.duck); return cfg.duck; },
-  "POST /api/gravacao": async (b) => { await obs.gravar(b.acao); return { ok: true }; },
-  "POST /api/fatiar": (b) => { for (const k of Object.keys(fat)) if (b[k] !== undefined) fat[k] = b[k]; cfg.fatiar = fat; salvarCfg({ fatiar: fat }); fatEstado.ultimoCorteMs = Date.now(); return fat; },
-  "POST /api/fatiar/agora": async () => { fatEstado.ultimoCorteMs = Date.now(); await obs.fatiarAgora(); return { ok: true }; },
+  "POST /api/duck": async (b) => {
+    if (b.ativo !== undefined) cfg.duck.ativo = b.ativo === true;
+    if (b.threshold !== undefined) cfg.duck.threshold = numero(b.threshold, -80, -10, "Limiar");
+    if (b.ratio !== undefined) cfg.duck.ratio = numero(b.ratio, 1, 20, "Intensidade"); salvarCfg({ duck: cfg.duck }); await obs.aplicarDuck(cfg.duck); return cfg.duck; },
+  "POST /api/gravacao": async (b) => { if (!["iniciar", "pausar", "retomar", "parar"].includes(b.acao)) throw new Error("Ação inválida."); await obs.gravar(b.acao); return { ok: true }; },
+  "POST /api/fatiar": (b) => {
+    const tipos = { ativo: "boolean", cortarExtras: "boolean", cadaMinutos: [1, 600], esperarSilencioSeg: [0, 120], porTamanhoGB: [0, 1000] };
+    for (const [k, t] of Object.entries(tipos)) if (b[k] !== undefined) fat[k] = t === "boolean" ? b[k] === true : numero(b[k], t[0], t[1], k);
+    if (b.modo !== undefined) { if (!["gravacao", "relogio"].includes(b.modo)) throw new Error("Modo inválido."); fat.modo = b.modo; } cfg.fatiar = fat; salvarCfg({ fatiar: fat }); cortou(); return fat; },
+  "POST /api/fatiar/agora": async () => { cortou(); await obs.fatiarAgora(); return { ok: true }; },
   // lido varias vezes por segundo pelo painel: so o nivel de quem mandou audio agora
   "GET /api/niveis": () => Object.fromEntries([...pessoas.values()].map((p) => [p.id, Date.now() - p.ultimoPcm < 250 ? p.nivel : 0])),
   "GET /api/sons": () => ({ sons: sons.dados.sons, tocando: tocandoId, progresso: tocandoId ? { desde: tocandoDesde, duracaoMs: tocandoDurMs, decorridoMs: Date.now() - tocandoDesde } : null, destino: sons.dados.destino, discordPronto: !!voz?.pronto, obsPronto: obs.conectado }),

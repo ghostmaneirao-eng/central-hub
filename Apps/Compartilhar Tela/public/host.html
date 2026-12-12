@@ -40,6 +40,13 @@
         <button class="botao fantasma mini" id="usar-navegador">Usar o seletor do navegador</button>
       </div>
       <div class="opcao"><span><b>Som do computador</b><small>Quem assiste ouve o que toca no PC.</small></span><button class="interruptor" role="switch" aria-checked="true" id="som" aria-label="Som do computador"></button></div>
+      <div class="opcao"><span><b>Qualidade</b><small id="perfil-dica">Sempre o máximo, descendo só o necessário.</small></span></div>
+      <div class="segmento perfil" role="radiogroup" aria-label="Qualidade">
+        <button role="radio" aria-checked="true" data-perfil="auto" title="Sempre o máximo, descendo só o necessário">Automático</button>
+        <button role="radio" aria-checked="false" data-perfil="jogo" title="Segura 60 fps; a nitidez cede primeiro">Jogo</button>
+        <button role="radio" aria-checked="false" data-perfil="apresentacao" title="Texto nítido; até 30 fps">Apresentação</button>
+        <button role="radio" aria-checked="false" data-perfil="economia" title="Até 2,5 Mbps por pessoa">Economia</button>
+      </div>
       <div class="opcao"><span><b>Aprovar quem entra</b><small>Você libera cada pessoa antes de ela ver a tela.</small></span><button class="interruptor" role="switch" aria-checked="false" id="aprovar" aria-label="Aprovar quem entra"></button></div>
       <p class="aviso erro hidden" id="erro-inicio" role="alert"></p>
       <button class="botao primario grande" id="iniciar">Escolher tela e iniciar</button>
@@ -51,29 +58,36 @@
       <div class="cartao">
         <div class="previa">
           <video id="previa" muted playsinline autoplay></video>
+          <div class="reacoes" id="reacoes" aria-hidden="true"></div>
           <div class="oculta hidden" id="previa-oculta"><p>Prévia oculta para não aparecer dentro da própria transmissão.<br><button class="botao mini" id="mostrar-previa">Mostrar mesmo assim</button></p></div>
           <span class="selo vivo" id="selo-vivo"><i></i><span>Ao vivo</span></span>
         </div>
         <div class="numeros" aria-live="off">
-          <div><b id="n-fps">–</b><small>quadros por segundo</small></div>
-          <div><b id="n-mbps">–</b><small>Mbps enviados</small></div>
+          <div><b id="n-fps">–</b><small>quadros por segundo</small><canvas class="faisca" id="g-fps" aria-hidden="true"></canvas></div>
+          <div><b id="n-mbps">–</b><small>Mbps enviados</small><canvas class="faisca" id="g-mbps" aria-hidden="true"></canvas></div>
           <div><b id="n-res">–</b><small>resolução</small></div>
           <div><b id="n-qual">–</b><small id="n-qual-motivo">qualidade</small></div>
         </div>
         <div class="chips hidden" id="chips" role="group" aria-label="Trocar para"></div>
+        <div class="linha"><small class="mut">Qualidade</small><div class="segmento perfil" role="radiogroup" aria-label="Qualidade">
+          <button role="radio" aria-checked="true" data-perfil="auto" title="Sempre o máximo, descendo só o necessário">Automático</button>
+          <button role="radio" aria-checked="false" data-perfil="jogo" title="Segura 60 fps; a nitidez cede primeiro">Jogo</button>
+          <button role="radio" aria-checked="false" data-perfil="apresentacao" title="Texto nítido; até 30 fps">Apresentação</button>
+          <button role="radio" aria-checked="false" data-perfil="economia" title="Até 2,5 Mbps por pessoa">Economia</button>
+        </div></div>
         <p class="mut small hidden" id="dica-atalhos"></p>
         <p class="aviso hidden" id="aviso-vivo" role="status"></p>
         <div class="linha">
-          <button class="botao" id="pausar">Pausar</button>
+          <button class="botao" id="pausar" title="Pausar (Ctrl+Alt+P de qualquer programa)">Pausar</button>
           <button class="botao" id="trocar">Trocar tela</button>
           <button class="botao" id="alternar-previa">Ocultar prévia</button>
           <span class="grow"></span>
-          <div class="opcao" style="gap:8px"><small class="mut">Som</small><button class="interruptor" role="switch" aria-checked="true" id="som-vivo" aria-label="Som do computador ao vivo"></button></div>
+          <div class="opcao compacta"><small class="mut">Som</small><button class="interruptor" role="switch" aria-checked="true" id="som-vivo" aria-label="Som do computador ao vivo"></button></div>
           <button class="botao perigo" id="parar">Parar</button>
         </div>
       </div>
 
-      <div style="display:grid;gap:24px">
+      <div class="coluna">
         <div class="cartao">
           <header><h2>Código da sala</h2><span class="grow"></span><button class="botao fantasma mini" id="novo-codigo">Novo código</button></header>
           <div class="codigo" id="codigo" aria-live="polite" aria-label="Código da sala"></div>
@@ -86,7 +100,7 @@
           <div class="aviso hidden" id="aviso-link"><span id="aviso-link-txt"></span><div class="linha"><button class="botao mini" id="ligar-link">Ligar link público</button></div></div>
         </div>
         <div class="cartao">
-          <header><h2>Quem está assistindo</h2><span class="grow"></span><div class="opcao" style="gap:8px"><small class="mut">Aprovar</small><button class="interruptor" role="switch" aria-checked="false" id="aprovar-vivo" aria-label="Aprovar quem entra"></button></div></header>
+          <header><h2>Quem está assistindo</h2><span class="grow"></span><div class="opcao compacta"><small class="mut">Aprovar</small><button class="interruptor" role="switch" aria-checked="false" id="aprovar-vivo" aria-label="Aprovar quem entra"></button></div></header>
           <ul class="lista" id="espectadores" aria-live="polite"></ul>
           <p class="vazio" id="sem-espectadores">Ninguém ainda. Mande o código ou o QR.</p>
         </div>
@@ -108,7 +122,7 @@
         <dl class="kv" id="servidor-info"></dl>
       </div>
     </div>
-    <div class="cartao" style="margin-top:24px">
+    <div class="cartao afastado">
       <header><h2>Registro</h2><span class="grow"></span><button class="botao mini" id="copiar-registro">Copiar registro</button></header>
       <ul class="registro" id="registro" aria-live="off"></ul>
     </div>

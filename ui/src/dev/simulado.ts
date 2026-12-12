@@ -1,6 +1,7 @@
 // So no navegador (npm run dev fora do Tauri): responde o IPC com dados de exemplo, para comparar a
 // tela no navegador, sem a Central. Nunca entra no build do Tauri (main.tsx so importa em DEV).
 import { emit } from "@tauri-apps/api/event";
+const armSim = { estado: "parado" as string }; // Otimizador: estado da analise do disco simulada
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 const RAIZ = "C:\\Users\\voce\\Documents\\Central";
@@ -109,16 +110,17 @@ function servidorSimulado({ port, method, path, body }: { port: number; method: 
         obs: true,
         gravacao: { ativa: true, pausada: false, duracaoMs: 754_000 },
         partesAgora: 2,
-        alertas: [],
-        captura: { titulo: "Minecraft", exe: "javaw.exe" },
-        atalhos: [{ nome: "gravar", atalho: "Ctrl+Alt+R" }],
+        discord: true,
+        ultimaGravacao: { fim: 1, duracaoS: 3720, partes: 4, videos: ["v.mkv"], pasta: "b" },
+        verificacao: { estado: "ok", backup: "apagado" },
+        alertas: [{ chave: "extra:9", msg: "Rafa entrou sem faixa livre: grava só em arquivo WAV (extra)." }],
         fatiar: { ativo: true, rodando: true, partes: 2, proximoEmMs: 312_000, cadaMinutos: 15, esperarSilencioSeg: 10, porTamanhoGB: 0, modo: "gravacao", cortarExtras: true, gravando: true },
         sessao: { ativa: true, extras: [], graves: 0 },
         pessoas: [
           { id: "1", nome: "Leo", db: 0, faixa: 2, estado: "ouvido" },
-          { id: "2", nome: "Ana", db: -3.5, faixa: 3, canal: "L", estado: "falando" },
+          { id: "2", nome: "Ana Souza", db: -3.5, faixa: 3, estado: "falando" },
         ],
-        faixas: { livres: [4, 5], total: 4 },
+        faixas: { livres: ["4", "5"], total: 4, mapa: [{ faixa: 2, canal: "M", pessoa: { id: "1", nome: "Leo", presente: true } }, { faixa: 3, canal: "M", pessoa: { id: "2", nome: "Ana", presente: true } }, { faixa: 4, canal: "M", pessoa: null }, { faixa: 5, canal: "M", pessoa: null }] },
         duck: { ativo: true, fontes: [], threshold: -40, ratio: 6 },
       });
     if (path === "/api/sons")
@@ -236,9 +238,47 @@ export function ligarSimulado() {
         case "arm_discos":
           return [{ raiz: "C:\\", letra: "C", total: 512_000_000_000, livre: 120_000_000_000 }];
         case "arm_status":
-          return { estado: "parado", raiz: "", arquivos: 0, bytes: 0, erro: "" };
+          return { estado: armSim.estado, raiz: armSim.estado === "parado" ? "" : "C:\\", arquivos: 0, bytes: 0, erro: "" };
+        case "arm_analisar": {
+          // Otimizador: progresso por 3 s e depois a analise pronta (pastas com tipos para o mapa de blocos)
+          armSim.estado = "analisando";
+          let n = 0;
+          const t = setInterval(() => {
+            n++;
+            void emit("arm-progresso", { arquivos: n * 41_000, bytes: n * 64_000_000_000, pasta: "C:\\Users\\voce\\AppData" });
+            if (n >= 6) {
+              clearInterval(t);
+              armSim.estado = "pronto";
+              void emit("arm-fim", null);
+            }
+          }, 500);
+          return null;
+        }
+        case "arm_cancelar":
+          armSim.estado = "parado";
+          return null;
+        case "arm_pasta": {
+          const G = 1_000_000_000;
+          const p = (nome: string, t: number, dom: number) => ({ nome, caminho: "C:\\" + nome, tamanho: t * G, tem_filhos: true, categorias: Array.from({ length: 8 }, (_, i) => (i === dom ? t * 0.7 * G : i === 7 ? t * 0.3 * G : 0)) });
+          const pastas = [p("Jogos", 180, 5), p("Users", 96, 2), p("Windows", 38, 6), p("Program Files", 31, 5), p("Fotos", 22, 1), p("Músicas", 9, 3), p("Projetos", 7, 0), p("Backup", 5, 4)];
+          return { caminho: "C:\\", tamanho: 392 * G, arquivos: 812_000, pastas, pequenos: 4 * G, categorias: [7, 22, 70, 9, 5, 212, 38, 29].map((x) => x * G * 0.98) };
+        }
+        case "arm_sugestoes":
+          return [{ titulo: "Pasta de Downloads", tamanho: 14_000_000_000, dica: "Abra e apague o que você já não usa.", caminho: "C:\\Users\\voce\\Downloads" }];
+        case "arm_maiores":
+          return [{ caminho: "C:\\Jogos\\jogo.pak", tamanho: 48_000_000_000 }, { caminho: "C:\\Users\\voce\\video.mp4", tamanho: 9_000_000_000 }];
+        case "arm_lixeira":
+        case "arm_restaurar":
+        case "arm_abrir":
+        case "arm_desinstalar_programa":
+          return null;
         case "arm_programas":
-          return [{ id: "x", nome: "7-Zip", editora: "Igor Pavlov", tamanho: 5_000_000 }];
+          return [
+            { id: "x", nome: "7-Zip", editora: "Igor Pavlov", tamanho: 5_000_000 },
+            { id: "y", nome: "Steam", editora: "Valve", tamanho: 640_000_000 },
+            { id: "z", nome: "Visual Studio Code", editora: "Microsoft", tamanho: 410_000_000 },
+            { id: "w", nome: "Driver de áudio", editora: "", tamanho: 0 },
+          ];
         case "update_pending":
           // `?atualizacao`: a Central nova "chega" 2 s depois de abrir
           return atualizacaoSimulada && performance.now() > 2000;

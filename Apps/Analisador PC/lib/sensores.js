@@ -49,7 +49,7 @@ export function usoCpu(antes, depois) {
   return { media, nucleos, maior: Math.max(0, ...nucleos) };
 }
 
-export function createSensores({ execImpl = execFile, fetchImpl = fetch, intervalo = INTERVALO_MS, ocioso = 30000 } = {}) {
+export function createSensores({ execImpl = execFile, fetchImpl = fetch, intervalo = INTERVALO_MS, ocioso = 10 * 60000 } = {}) {
   const pontos = [];
   let anterior = amostraCpu();
   let temNvidia = true;

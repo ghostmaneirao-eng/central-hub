@@ -26,13 +26,40 @@ async function api(rota, corpo) {
   return j;
 }
 
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Esconde com a animacao de saida (.saindo) e so depois aplica .hidden. */
+function sair(n, depois) {
+  if (n.classList.contains('hidden')) return depois?.();
+  if (quieto()) {
+    n.classList.add('hidden');
+    return depois?.();
+  }
+  n.classList.add('saindo');
+  n.addEventListener(
+    'animationend',
+    () => {
+      if (!n.classList.contains('saindo')) return; // reaberto no meio da saida
+      n.classList.remove('saindo');
+      n.classList.add('hidden');
+      depois?.();
+    },
+    { once: true },
+  );
+}
+const mostrar = (n) => n.classList.remove('hidden', 'saindo');
+
 let toastT;
-function aviso(msg) {
+/** Aviso curto. erro: anuncia na hora (role=alert); acao: { texto, fn } vira um botao (ex.: Desfazer). */
+function aviso(msg, { erro = false, acao = null } = {}) {
   const t = $('toast');
-  t.textContent = msg;
-  t.classList.remove('hidden');
+  t.setAttribute('role', erro ? 'alert' : 'status');
+  t.classList.toggle('erro', erro);
+  t.replaceChildren(el('span', {}, msg));
+  if (acao) t.append(el('button', { class: 'toast-acao', type: 'button', onclick: () => { clearTimeout(toastT); sair(t); acao.fn(); } }, acao.texto));
+  mostrar(t);
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.add('hidden'), 4200);
+  toastT = setTimeout(() => sair(t), acao ? 6500 : 4200);
 }
 
 async function copiar(texto, oque) {
@@ -75,47 +102,94 @@ function nomeSurgindo() {
 }
 
 // ---------- filtros ----------
+const EM_ANDAMENTO = ['candidatei', 'entrevista', 'resposta'];
+const andando = (v) => EM_ANDAMENTO.includes(v.status);
 const FILTROS = [
-  ['todas', 'Todas', (v) => v.status !== 'candidatei'],
-  ['boas', 'Combinam', (v) => v.analise.nota >= 60 && v.status !== 'candidatei'],
-  ['remotas', 'Remotas', (v) => v.analise.regime === 'remoto' && v.status !== 'candidatei'],
+  ['todas', 'Todas', (v) => !andando(v)],
+  ['boas', 'Combinam', (v) => v.analise.nota >= 60 && !andando(v)],
+  ['remotas', 'Remotas', (v) => v.analise.regime === 'remoto' && !andando(v)],
   ['salvas', 'Salvas', (v) => v.status === 'salva'],
-  ['candidatei', 'Candidatei', (v) => v.status === 'candidatei'],
+  ['andamento', 'Em andamento', andando],
 ];
+const ETAPAS = [
+  ['salva', 'Salva'],
+  ['candidatei', 'Candidatei'],
+  ['entrevista', 'Entrevista'],
+  ['resposta', 'Resposta'],
+];
+const NOME_ETAPA = Object.fromEntries(ETAPAS);
+const SETE_DIAS = 7 * 86400000;
+/** Candidatou ou fez entrevista ha mais de 7 dias sem mudar: hora de dar retorno. */
+const darRetorno = (v) => ['candidatei', 'entrevista'].includes(v.status) && Date.now() - Date.parse(v.statusEm || v.candidatouEm || 0) > SETE_DIAS;
+const nova = (v) => v.encontradaEm && Date.now() - Date.parse(v.encontradaEm) < 86400000;
+
+/** Numero que rola do valor antigo ate o novo (some com "reduzir movimento"). */
+function contar(n, para) {
+  const de = Number(n.dataset.v ?? para);
+  n.dataset.v = para;
+  if (de === para || quieto()) return void (n.textContent = para);
+  const t0 = performance.now();
+  const passo = (t) => {
+    const p = Math.min(1, (t - t0) / 600);
+    n.textContent = Math.round(de + (para - de) * (1 - (1 - p) ** 3));
+    if (p < 1) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
 
 function desenharFiltros() {
   const nav = $('filtros');
-  nav.replaceChildren(
-    ...FILTROS.map(([id, nome, fn]) =>
-      el(
-        'button',
-        {
-          type: 'button',
-          class: `pilula${filtro === id ? ' on' : ''}`,
-          'aria-pressed': String(filtro === id),
-          onclick: () => {
-            filtro = id;
-            desenhar();
-          },
-        },
-        nome,
-        ' ',
-        el('em', {}, E.vagas.filter(fn).length),
+  if (!nav.children.length) {
+    nav.append(
+      el('span', { class: 'filtro-marca', 'aria-hidden': 'true' }),
+      ...FILTROS.map(([id, nome]) =>
+        el('button', { type: 'button', class: 'pilula', 'data-filtro': id, onclick: () => { filtro = id; desenhar(); } }, nome, ' ', el('em', {}, '0')),
       ),
-    ),
-  );
+    );
+  }
+  for (const [id, , fn] of FILTROS) {
+    const b = nav.querySelector(`[data-filtro="${id}"]`);
+    b.classList.toggle('on', filtro === id);
+    b.setAttribute('aria-pressed', String(filtro === id));
+    contar(b.querySelector('em'), E.vagas.filter(fn).length);
+  }
+  moverMarca();
 }
+/** O fundo da pilula ativa desliza ate a escolhida. */
+function moverMarca() {
+  const nav = $('filtros');
+  const b = nav.querySelector('.pilula.on');
+  const m = nav.querySelector('.filtro-marca');
+  if (!b || !m) return;
+  const primeira = !m.style.width;
+  m.style.transition = primeira ? 'none' : '';
+  Object.assign(m.style, { width: `${b.offsetWidth}px`, height: `${b.offsetHeight}px`, transform: `translate(${b.offsetLeft}px, ${b.offsetTop}px)` });
+}
+addEventListener('resize', () => moverMarca());
+
+// ---------- busca e ordem ----------
+let termo = '';
+let ordem = localStorage.getItem('bv-ordem') || 'nota';
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const valorSalario = (s) => (s ? (s.max || s.min || 0) * ({ annual: 1 / 12, anual: 1 / 12, hourly: 160 }[s.periodo] ?? 1) : -1);
+const ORDENS = {
+  nota: (a, b) => b.analise.nota - a.analise.nota,
+  recentes: (a, b) => String(b.publicada || b.encontradaEm || '').localeCompare(String(a.publicada || a.encontradaEm || '')),
+  salario: (a, b) => valorSalario(b.analise.salario) - valorSalario(a.analise.salario) || b.analise.nota - a.analise.nota,
+};
 
 // ---------- lista ----------
 function miniatura(v) {
   const letra = (v.empresa || v.titulo || '?').trim()[0]?.toUpperCase() || '?';
   const logo = /^https:\/\//.test(v.logo || '') ? v.logo : '';
+  const pt = v.analise.partes;
+  const explica = pt ? `Habilidades ${pt.habilidades[0]}/45 · Cargo ${pt.cargo[0]}/20 · Local ${pt.local[0]}/20 · Nível ${pt.nivel[0]}/15` : 'Compatibilidade com o seu perfil';
   return el(
     'div',
     { class: 'mini' },
     logo ? el('img', { src: logo, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null,
     el('span', { class: 'mini-letra', 'aria-hidden': 'true' }, letra),
-    el('span', { class: `nota ${classeNota(v.analise.nota)}`, style: `--n:${v.analise.nota}`, title: 'Compatibilidade com o seu perfil' }, el('b', {}, v.analise.nota)),
+    el('span', { class: `nota ${classeNota(v.analise.nota)}`, style: `--n:${v.analise.nota}`, title: explica }, el('b', {}, v.analise.nota)),
   );
 }
 
@@ -125,31 +199,42 @@ function linha(v, i) {
   const preparada = Boolean(v.preparo);
   return el(
     'li',
-    { class: 'vrow', style: `--i:${Math.min(i, 10)}` },
-    /^https:\/\//.test(v.logo || '') ? el('div', { class: 'vrow-fundo', style: `background-image:url("${encodeURI(v.logo)}")`, 'aria-hidden': 'true' }) : null,
+    { class: `vrow${chegaram.has(v.id) ? ' chegou' : ''}`, style: `--i:${Math.min(i, 10)}`, 'data-id': v.id },
+    // o fundo desfocado da logo pesa: so nas primeiras linhas, que sao as vistas
+    i < 20 && /^https:\/\//.test(v.logo || '') ? el('div', { class: 'vrow-fundo', style: `background-image:url("${encodeURI(v.logo)}")`, 'aria-hidden': 'true' }) : null,
     miniatura(v),
     el(
       'button',
-      { class: 'vrow-texto', type: 'button', onclick: () => abrirVaga(v.id), 'aria-label': `${v.titulo}, nota ${a.nota}. Ver análise` },
+      { class: 'vrow-texto', type: 'button', onclick: (e) => abrirVaga(v.id, false, e.currentTarget), 'aria-label': `${v.titulo}, nota ${a.nota}. Ver análise` },
       el('span', { class: 'titulo' }, v.titulo),
       el('span', { class: 'sub' }, sub),
       el(
         'span',
         { class: 'selos' },
+        nova(v) && !v.status ? el('i', { class: 'selo-nova' }, 'nova') : null,
         (v.fontes || [v.fonte]).map((f) => el('i', { class: 'selo-fonte' }, f)),
         preparada ? el('i', { class: 'selo-ok' }, 'currículo pronto') : null,
         v.status === 'salva' ? el('i', { class: 'selo-ok' }, 'salva') : null,
-        v.status === 'candidatei' ? el('i', { class: 'selo-ok' }, `candidatei ${quando(v.candidatouEm)}`) : null,
+        andando(v) ? el('i', { class: `selo-etapa e-${v.status}` }, `${NOME_ETAPA[v.status]} ${quando(v.statusEm || v.candidatouEm)}`) : null,
+        darRetorno(v) ? el('i', { class: 'selo-retorno' }, 'dar retorno') : null,
       ),
     ),
     el(
       'div',
       { class: 'vr-hover' },
-      el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: () => abrirVaga(v.id, true) }, preparada ? 'Candidatar' : 'Preparar'),
+      el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: (e) => abrirVaga(v.id, true, e.currentTarget) }, preparada ? 'Candidatar' : 'Preparar'),
       v.status === 'salva'
         ? el('button', { class: 'botao', type: 'button', onclick: () => status(v.id, '') }, 'Tirar dos salvos')
-        : el('button', { class: 'botao', type: 'button', onclick: () => status(v.id, 'salva') }, 'Salvar'),
-      el('button', { class: 'botao perigo', type: 'button', onclick: () => status(v.id, 'descartada'), 'aria-label': 'Descartar vaga' }, 'Descartar'),
+        : andando(v) ? null : el('button', { class: 'botao', type: 'button', onclick: () => status(v.id, 'salva') }, 'Salvar'),
+      el('button', { class: 'botao perigo', type: 'button', onclick: () => descartar(v), 'aria-label': 'Descartar vaga' }, 'Descartar'),
+    ),
+  );
+}
+
+function esqueleto() {
+  $('lista').replaceChildren(
+    ...Array.from({ length: 5 }, (_, i) =>
+      el('li', { class: 'vrow ja esqueleto', style: `--i:${i}`, 'aria-hidden': 'true' }, el('div', { class: 'mini sk' }), el('div', { class: 'sk-txt' }, el('i', { class: 'sk' }), el('i', { class: 'sk curto' }))),
     ),
   );
 }
@@ -162,13 +247,26 @@ function desenharVazio(lista) {
     vz.replaceChildren(el('p', {}, 'Comece pelo seu perfil: cole o currículo para a nota e o currículo de cada vaga saírem certos.'), el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: abrirPerfil }, 'Abrir perfil'));
   else if (!E.vagas.length)
     vz.replaceChildren(el('p', {}, 'Toque na lupa: eu procuro na Gupy, no Himalayas e no We Work Remotely e trago tudo para cá, sem repetidas.'), el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: buscar }, 'Buscar vagas'));
-  else vz.replaceChildren(el('p', {}, filtro === 'candidatei' ? 'Quando você se candidatar, a vaga aparece aqui com a data.' : 'Nenhuma vaga neste filtro. Escolha "Todas" ou salve uma vaga para ela aparecer aqui.'));
+  else if (termo) vz.replaceChildren(el('p', {}, `Nada com "${termo}" neste filtro.`), el('button', { class: 'botao', type: 'button', onclick: () => { $('busca').value = ''; termo = ''; desenhar(); } }, 'Limpar busca'));
+  else vz.replaceChildren(el('p', {}, filtro === 'andamento' ? 'Quando você se candidatar, a vaga aparece aqui e segue as etapas: candidatei, entrevista, resposta.' : 'Nenhuma vaga neste filtro. Escolha "Todas" ou salve uma vaga para ela aparecer aqui.'));
 }
 
 function desenharLacunas() {
   const box = $('melhorar');
   box.classList.toggle('hidden', !E.lacunas.length || !E.perfil.temCurriculo);
   $('lacunas').replaceChildren(...E.lacunas.map((l) => el('li', { class: 'chip' }, l.habilidade, ' ', el('em', {}, `${l.vagas} ${l.vagas === 1 ? 'vaga' : 'vagas'}`))));
+}
+
+function desenharResumo() {
+  const r = E.resumo;
+  $('resumo').classList.toggle('hidden', !E.vagas.length);
+  for (const id of ['ferramentas', 'atalhos']) $(id).classList.toggle('hidden', !E.vagas.length);
+  contar($('r-novas'), r.novasHoje);
+  contar($('r-combinam'), r.combinam);
+  contar($('r-andamento'), r.andamento);
+  const al = E.alertas.length;
+  $('auto').classList.toggle('hidden', !al);
+  if (al) $('auto-txt').textContent = `${al} ${al === 1 ? 'vaga boa chegou' : 'vagas boas chegaram'} na busca automática.`;
 }
 
 function desenharEstado() {
@@ -182,31 +280,52 @@ function desenharEstado() {
   else frase = `${E.vagas.length} vagas guardadas`;
   if (E.avisos.length && !E.buscando) frase += ` · ${E.avisos.length} site(s) não responderam`;
   $('estado').textContent = frase;
-  $('b-buscar').classList.toggle('girando', E.buscando);
+  const b = $('b-buscar');
+  // a espera entre buscas aparece como um anel em volta da lupa
+  const falta = Math.max(0, (E.proximaBusca || 0) - Date.now());
+  b.classList.toggle('girando', E.buscando);
+  b.classList.toggle('esperando', falta > 0 && !E.buscando);
+  b.style.setProperty('--espera', String(falta / 120000));
+  b.disabled = E.buscando || falta > 0;
+  b.title = E.buscando ? 'Buscando…' : falta > 0 ? `Pode buscar de novo em ${Math.ceil(falta / 1000)} s` : 'Buscar vagas agora';
   $('selo-perfil').classList.toggle('hidden', E.perfil.temCurriculo);
+}
+
+function listaVisivel() {
+  const fn = FILTROS.find((f) => f[0] === filtro)[2];
+  const q = semAcento(termo.trim());
+  return E.vagas.filter((v) => fn(v) && (!q || semAcento(`${v.titulo} ${v.empresa} ${v.local}`).includes(q))).sort(ORDENS[ordem]);
 }
 
 function desenhar() {
   if (!E) return;
-  const fn = FILTROS.find((f) => f[0] === filtro)[2];
-  const lista = E.vagas.filter(fn);
+  const lista = listaVisivel();
   desenharFiltros();
+  desenharResumo();
   desenharLacunas();
   atualizarLista($('lista'), lista, {
     chave: (v) => v.id,
-    assinatura: (v) => JSON.stringify([v.titulo, v.empresa, v.local, v.logo, v.status, Boolean(v.preparo), v.analise.nota, v.fontes, v.publicada, v.candidatouEm]),
+    assinatura: (v) => JSON.stringify([v.titulo, v.empresa, v.local, v.logo, v.status, v.statusEm, Boolean(v.preparo), v.analise.nota, v.fontes, v.publicada, nova(v), darRetorno(v)]),
     criar: linha,
   });
   desenharVazio(lista);
   desenharEstado();
-  if (folhaAberta?.tipo === 'vaga') desenharVaga(folhaAberta.id, false);
+  // a folha aberta so e redesenhada quando a vaga dela muda (antes fechava a descricao e pulava a rolagem a cada 2 s)
+  if (folhaAberta?.tipo === 'vaga') {
+    const v = E.vagas.find((x) => x.id === folhaAberta.id);
+    if (assinaturaFolha(v) !== folhaAberta.k) desenharVaga(folhaAberta.id, false);
+  }
 }
+const assinaturaFolha = (v) => JSON.stringify([v?.status, v?.statusEm, v?.preparo?.resumo, v?.preparo?.carta?.length, E.preparando.includes(v?.id)]);
 
+let chegaram = new Set();
 async function carregar() {
   try {
+    const antes = E ? new Set(E.vagas.map((v) => v.id)) : null;
     E = await api('/api/estado');
+    chegaram = antes ? new Set(E.vagas.filter((v) => !antes.has(v.id)).map((v) => v.id)) : new Set();
     desenhar();
-  } catch (e) {
+  } catch {
     $('estado').textContent = 'Sem conexão com o servidor do app.';
   }
 }
@@ -216,9 +335,9 @@ async function buscar() {
   setTimeout(carregar, 150); // mostra "buscando"
   try {
     const r = await p;
-    aviso(r.novas ? `${r.novas} vagas novas.` : 'Nenhuma vaga nova desde a última busca.');
+    aviso(r.novas ? `${r.novas} ${r.novas === 1 ? 'vaga nova' : 'vagas novas'}.` : 'Nenhuma vaga nova desde a última busca.');
   } catch (e) {
-    aviso(e.message);
+    aviso(e.message, { erro: true });
   }
   carregar();
 }
@@ -226,14 +345,17 @@ async function buscar() {
 async function status(id, s) {
   try {
     await api(`/api/vagas/${id}/status`, { status: s });
-    if (s === 'descartada') {
-      aviso('Vaga descartada.');
-      if (folhaAberta?.id === id) fecharFolha();
-    }
     carregar();
   } catch (e) {
-    aviso(e.message);
+    aviso(e.message, { erro: true });
   }
+}
+
+async function descartar(v) {
+  const antes = v.status || '';
+  await status(v.id, 'descartada');
+  if (folhaAberta?.id === v.id) fecharFolha();
+  aviso('Vaga descartada.', { acao: { texto: 'Desfazer', fn: () => status(v.id, antes) } });
 }
 
 // ---------- folha ----------
@@ -243,15 +365,18 @@ function abrirFolha(titulo, corpo, tipo, id) {
   folhaAberta = { tipo, id };
   $('folha-t').textContent = titulo;
   $('folha-corpo').replaceChildren(...[corpo].flat());
-  $('folha').classList.remove('hidden');
-  $('veu').classList.remove('hidden');
+  mostrar($('folha'));
+  mostrar($('veu'));
+  $('palco').inert = true; // o foco do Tab fica dentro da folha
   $('folha').querySelector('#fechar').focus();
 }
 function fecharFolha() {
+  if (!folhaAberta) return;
   folhaAberta = null;
-  $('folha').classList.add('hidden');
-  $('veu').classList.add('hidden');
-  foco?.focus?.();
+  $('palco').inert = false;
+  sair($('folha'));
+  sair($('veu'));
+  foco?.isConnected ? foco.focus() : $('lista').querySelector('.vrow-texto')?.focus();
 }
 
 function chips(lista, classe) {
@@ -269,13 +394,23 @@ function desenharVaga(id, rolarTopo = true) {
     el(
       'div',
       { class: 'resumo-vaga' },
-      el('span', { class: `nota grande ${classeNota(a.nota)}`, style: `--n:${a.nota}` }, el('b', {}, a.nota)),
+      el('span', { class: `nota grande ${classeNota(a.nota)}`, style: `--n:${a.nota}; view-transition-name: nota-vaga` }, el('b', {}, a.nota)),
       el('div', {}, el('p', { class: 'forte' }, [v.empresa, v.local].filter(Boolean).join(' · ') || v.fonte), el('p', { class: 'mut small' }, [a.regime, v.contrato, a.nivel, salarioTxt(a.salario) || 'salário não informado'].filter(Boolean).join(' · '))),
     ),
+    // de onde vem a nota: uma barra por parte
+    a.partes
+      ? el(
+          'ul',
+          { class: 'partes', 'aria-label': 'De onde vem a nota' },
+          [['habilidades', 'Habilidades'], ['cargo', 'Cargo'], ['local', 'Local'], ['nivel', 'Nível']].map(([k, nome], i) =>
+            el('li', { style: `--i:${i}` }, el('span', {}, nome), el('span', { class: 'parte-barra' }, el('i', { style: `--v:${a.partes[k][0] / a.partes[k][1]}` })), el('b', {}, `${a.partes[k][0]}/${a.partes[k][1]}`)),
+          ),
+        )
+      : null,
     el('ul', { class: 'motivos' }, a.motivos.map((m) => el('li', {}, m))),
     a.tenho.length ? [el('h3', {}, 'Você já tem'), chips(a.tenho, 'tem')] : null,
     a.faltam.length ? [el('h3', {}, 'A vaga pede e não está no seu currículo'), chips(a.faltam, 'falta')] : null,
-    el('details', { class: 'descricao' }, el('summary', {}, 'Descrição da vaga'), el('p', { class: 'pre' }, v.descricao || 'Sem descrição.')),
+    el('details', { class: 'descricao', open: descAberta, ontoggle: (e) => (descAberta = e.target.open) }, el('summary', {}, 'Descrição da vaga'), el('p', { class: 'pre' }, v.descricao || 'Sem descrição.')),
     el('h3', { id: 'h-preparo' }, 'Currículo e carta para esta vaga'),
   ];
   if (!p) {
@@ -342,25 +477,47 @@ function desenharVaga(id, rolarTopo = true) {
     pdfBox,
     el('h3', {}, 'Candidatura'),
     el('p', { class: 'mut small' }, 'Eu abro a vaga no navegador e copio a carta. O envio é seu: confira tudo, anexe o PDF do currículo e envie no site. Seu login fica só com você.'),
+    el('div', { class: 'acoes' }, v.url ? el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: () => candidatar(v) }, 'Abrir vaga para me candidatar') : el('p', { class: 'mut small' }, 'Esta vaga não tem link.')),
+    // funil: em que etapa esta (clicar na etapa atual volta uma)
     el(
-      'div',
-      { class: 'acoes' },
-      v.url ? el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: () => candidatar(v) }, 'Abrir vaga para me candidatar') : el('p', { class: 'mut small' }, 'Esta vaga não tem link.'),
-      v.status === 'candidatei' ? el('button', { class: 'botao', type: 'button', onclick: () => status(v.id, 'salva') }, 'Desfazer "candidatei"') : el('button', { class: 'botao', type: 'button', onclick: () => status(v.id, 'candidatei') }, 'Já me candidatei'),
+      'ol',
+      { class: 'funil', 'aria-label': 'Etapa da candidatura' },
+      ETAPAS.map(([k, nome], i) => {
+        const atual = ETAPAS.findIndex(([x]) => x === v.status);
+        return el(
+          'li',
+          { class: i < atual ? 'feita' : i === atual ? 'agora' : '' },
+          el('button', { type: 'button', 'aria-pressed': String(i === atual), onclick: () => status(v.id, i === atual ? (ETAPAS[i - 1]?.[0] ?? '') : k) }, el('i', {}), nome),
+        );
+      }),
     ),
+    darRetorno(v) ? el('p', { class: 'alerta' }, `Faz mais de 7 dias sem notícia desde "${NOME_ETAPA[v.status].toLowerCase()}". Vale mandar uma mensagem curta perguntando do processo.`) : null,
   );
   $('folha-t').textContent = v.titulo;
   const corpo = $('folha-corpo');
   const rolagem = corpo.scrollTop;
   corpo.replaceChildren(...bloco.flat(2).filter(Boolean));
   corpo.scrollTop = rolarTopo ? 0 : rolagem;
+  if (folhaAberta?.tipo === 'vaga') folhaAberta.k = assinaturaFolha(v);
 }
 
-function abrirVaga(id, irParaPreparo = false) {
-  abaPreparo = 'curriculo';
-  abrirFolha('', [], 'vaga', id);
-  desenharVaga(id);
-  if (irParaPreparo) $('h-preparo')?.scrollIntoView({ block: 'start' });
+let descAberta = false;
+/** Abre a vaga; com `origem` (a linha clicada), a nota viaja da linha ate a folha (View Transitions). */
+function abrirVaga(id, irParaPreparo = false, origem = null) {
+  const abrir = () => {
+    abaPreparo = 'curriculo';
+    descAberta = false;
+    abrirFolha('', [], 'vaga', id);
+    desenharVaga(id);
+    if (irParaPreparo) $('h-preparo')?.scrollIntoView({ block: 'start' });
+  };
+  const nota = origem?.closest?.('.vrow')?.querySelector('.nota');
+  if (!document.startViewTransition || quieto() || !nota) return abrir();
+  nota.style.viewTransitionName = 'nota-vaga';
+  document.startViewTransition(() => {
+    nota.style.viewTransitionName = '';
+    abrir();
+  });
 }
 
 async function prepararVaga(id) {
@@ -370,7 +527,7 @@ async function prepararVaga(id) {
     await api(`/api/vagas/${id}/preparar`, {});
     aviso('Currículo e carta prontos. Confira antes de usar.');
   } catch (e) {
-    aviso(e.message);
+    aviso(e.message, { erro: true });
   }
   carregar();
 }
@@ -393,7 +550,7 @@ async function candidatar(v) {
 async function abrirCurriculo() {
   if (folhaAberta) fecharFolha();
   const m = await import('./editor.js');
-  m.abrirEditor({ api, aviso }).catch((e) => aviso(e.message));
+  m.abrirEditor({ api, aviso }).catch((e) => aviso(e.message, { erro: true }));
 }
 
 async function pdfDaVaga(v, botao, box) {
@@ -402,11 +559,11 @@ async function pdfDaVaga(v, botao, box) {
     const r = await m.baixarPdf(v.id, botao, api);
     box.replaceChildren(
       el('a', { class: 'botao primario vidro-azul', href: r.url, target: '_blank', rel: 'noopener' }, 'Abrir PDF'),
-      el('button', { class: 'botao', type: 'button', onclick: () => api('/api/cv/mostrar', { arquivo: r.arquivo }).catch((e) => aviso(e.message)) }, 'Mostrar na pasta'),
+      el('button', { class: 'botao', type: 'button', onclick: () => api('/api/cv/mostrar', { arquivo: r.arquivo }).catch((e) => aviso(e.message, { erro: true })) }, 'Mostrar na pasta'),
       el('p', { class: 'mut small' }, `${r.arquivo}: arraste para o site da vaga ou anexe no e-mail.`),
     );
   } catch (e) {
-    if (/nome/.test(e.message)) return aviso(e.message);
+    if (/nome/.test(e.message)) return aviso(e.message, { erro: true });
     aviso('Não consegui gerar o PDF sozinho. Abri a impressão: escolha "Salvar como PDF".');
     (await import('./editor.js')).imprimirCV(v.id);
   }
@@ -428,7 +585,7 @@ function abrirPerfil() {
     el('textarea', { id: 'f-cv', name: 'curriculo', rows: '12', spellcheck: 'false', placeholder: 'Cole aqui o texto completo do seu currículo.' }),
     el('label', { for: 'f-port' }, 'Portfólio'),
     el('input', { id: 'f-port', name: 'portfolio', type: 'url', inputmode: 'url', autocomplete: 'url', placeholder: 'https://www.behance.net/…', value: p.portfolio }),
-    el('div', { class: 'duas' }, el('div', {}, el('label', { for: 'f-cidade' }, 'Cidade'), el('input', { id: 'f-cidade', name: 'cidade', autocomplete: 'address-level2', value: pr.cidade || '' })), el('div', {}, el('label', { for: 'f-nivel' }, 'Seu nível'), el('select', { id: 'f-nivel', name: 'nivel' }, ['estágio', 'júnior', 'pleno', 'sênior'].map((n) => el('option', { value: n, selected: p.nivel === n }, n))))),
+    el('div', { class: 'duas' }, el('div', {}, el('label', { for: 'f-cidade' }, 'Cidade'), el('input', { id: 'f-cidade', name: 'cidade', autocomplete: 'address-level2', placeholder: 'Para vagas presenciais', value: pr.cidade || '' })), el('div', {}, el('label', { for: 'f-nivel' }, 'Seu nível'), el('select', { id: 'f-nivel', name: 'nivel' }, ['estágio', 'júnior', 'pleno', 'sênior'].map((n) => el('option', { value: n, selected: p.nivel === n }, n))))),
     el('fieldset', {}, el('legend', {}, 'Aceito vagas'), ...[
       ['remoto', 'Remotas no Brasil'],
       ['presencial', 'Híbridas ou presenciais na minha cidade'],
@@ -461,13 +618,13 @@ async function salvarPerfil(ev) {
       portfolio: d.get('portfolio'),
       nivel: d.get('nivel'),
       ia: d.get('ia'),
-      preferencias: { cidade: String(d.get('cidade') || '').trim() || '', remoto: d.has('remoto'), presencial: d.has('presencial'), internacional: d.has('internacional') },
+      preferencias: { cidade: String(d.get('cidade') || '').trim(), remoto: d.has('remoto'), presencial: d.has('presencial'), internacional: d.has('internacional') },
     });
     aviso(`Perfil salvo. Reconheci ${r.habilidades.length} habilidades.`);
     await carregar();
     fecharFolha();
   } catch (e) {
-    aviso(e.message);
+    aviso(e.message, { erro: true });
   }
 }
 
@@ -486,7 +643,7 @@ function abrirColar() {
           abrirVaga(r.id);
           aviso('Vaga adicionada.');
         } catch (e) {
-          aviso(e.message);
+          aviso(e.message, { erro: true });
         }
       },
     },
@@ -539,10 +696,63 @@ $('b-perfil').addEventListener('click', abrirPerfil);
 $('b-curriculo').addEventListener('click', abrirCurriculo);
 $('fechar').addEventListener('click', fecharFolha);
 $('veu').addEventListener('click', fecharFolha);
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && folhaAberta) fecharFolha();
+// busca e ordem
+$('busca').addEventListener('input', (e) => {
+  termo = e.target.value;
+  desenhar();
 });
+$('ordem').value = ordem;
+$('ordem').addEventListener('change', (e) => {
+  ordem = e.target.value;
+  localStorage.setItem('bv-ordem', ordem);
+  desenhar();
+});
+// vagas boas da busca automatica
+$('auto-ver').addEventListener('click', () => {
+  filtro = 'boas';
+  api('/api/alertas/visto', {}).then(carregar, () => {});
+  desenhar();
+  $('lista').scrollIntoView({ behavior: quieto() ? 'auto' : 'smooth', block: 'start' });
+});
+$('auto-fechar').addEventListener('click', () => api('/api/alertas/visto', {}).then(carregar, () => {}));
+
+// atalhos: J/K anda, Enter abre, S salva, D descarta (com desfazer), / busca
+const digitando = (n) => n && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName));
+function linhaAtual() {
+  return document.activeElement?.closest?.('#lista .vrow');
+}
+function vagaDaLinha(li) {
+  return li && E?.vagas.find((v) => v.id === li.dataset.id);
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && folhaAberta) return fecharFolha();
+  if (e.key === 'Escape' && document.activeElement === $('busca')) return $('busca').blur();
+  if (folhaAberta || e.ctrlKey || e.metaKey || e.altKey || digitando(e.target) || !$('editor').classList.contains('hidden')) return;
+  const linhas = [...$('lista').querySelectorAll('.vrow:not(.esqueleto):not([data-saindo])')];
+  const atual = linhaAtual();
+  const k = e.key.toLowerCase();
+  if (k === '/') {
+    e.preventDefault();
+    $('busca').focus();
+  } else if (k === 'j' || k === 'k') {
+    e.preventDefault();
+    const i = linhas.indexOf(atual);
+    const prox = linhas[i < 0 ? 0 : Math.max(0, Math.min(linhas.length - 1, i + (k === 'j' ? 1 : -1)))];
+    prox?.querySelector('.vrow-texto').focus();
+    prox?.scrollIntoView({ block: 'nearest', behavior: quieto() ? 'auto' : 'smooth' });
+  } else if (k === 's' && atual) {
+    const v = vagaDaLinha(atual);
+    if (v && !andando(v)) status(v.id, v.status === 'salva' ? '' : 'salva').then(() => aviso(v.status === 'salva' ? 'Tirada dos salvos.' : 'Vaga salva.'));
+  } else if (k === 'd' && atual) {
+    const v = vagaDaLinha(atual);
+    const vizinha = atual.nextElementSibling || atual.previousElementSibling;
+    if (v) descartar(v).then(() => vizinha?.querySelector('.vrow-texto')?.focus());
+  }
+});
+
+esqueleto();
 carregar();
 setInterval(() => {
   if (E?.buscando || E?.preparando.length) carregar();
-}, 2000);
+  else if (E && $('b-buscar').classList.contains('esperando')) desenharEstado(); // anel da espera da lupa
+}, 1000);

@@ -35,20 +35,28 @@ export function juntarLocal(locais = [], familia = null, instalados = new Set(),
   return { jogos: porNome(jogos), incerta: !familia };
 }
 
+const ids = (a) => (Array.isArray(a) ? [...new Set(a.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 5000) : []);
+const SEIS_MESES = 182 * 24 * 3600;
+
 /** Limpa um filtro vindo da pagina (so os campos conhecidos). */
 export function limparFiltro(f = {}) {
   return {
     origem: ['todos', 'meu', 'familia'].includes(f.origem) ? f.origem : 'todos',
     instalado: ['tanto', 'sim', 'nao'].includes(f.instalado) ? f.instalado : 'tanto',
     jogado: ['tanto', 'nunca', 'jogado'].includes(f.jogado) ? f.jogado : 'tanto',
-    excluir: Array.isArray(f.excluir) ? [...new Set(f.excluir.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 5000) : [],
+    excluir: ids(f.excluir),
+    tempo: ['tanto', 'pouco', 'parado'].includes(f.tempo) ? f.tempo : 'tanto',
+    favoritos: ids(f.favoritos),
+    soFavoritos: f.soFavoritos === true,
+    peso: ['igual', 'esquecidos'].includes(f.peso) ? f.peso : 'igual',
   };
 }
 
 /** Jogos que passam no filtro. */
-export function filtrar(jogos, filtro) {
+export function filtrar(jogos, filtro, agora = Date.now() / 1000) {
   const f = limparFiltro(filtro);
   const fora = new Set(f.excluir);
+  const fav = new Set(f.favoritos);
   return jogos.filter((j) => {
     if (fora.has(j.appid)) return false;
     if (f.origem !== 'todos' && j.origem !== f.origem) return false;
@@ -56,14 +64,21 @@ export function filtrar(jogos, filtro) {
     if (f.instalado === 'nao' && j.instalado) return false;
     if (f.jogado === 'nunca' && j.minutos > 0) return false;
     if (f.jogado === 'jogado' && !j.minutos) return false;
+    if (f.tempo === 'pouco' && !(j.minutos > 0 && j.minutos < 120)) return false; // comecou e largou: menos de 2 h
+    if (f.tempo === 'parado' && !(j.ultimo > 0 && agora - j.ultimo > SEIS_MESES)) return false;
+    if (f.soFavoritos && !fav.has(j.appid)) return false;
     return true;
   });
 }
 
-/** Sorteia um jogo. `rng` injetavel para teste. */
-export function sortear(lista, rng = Math.random) {
+/** Sorteia um jogo. `rng` injetavel para teste. peso 'esquecidos': nunca jogado ou parado ha muito pesa mais. */
+export function sortear(lista, rng = Math.random, peso = 'igual', agora = Date.now() / 1000) {
   if (!lista.length) return null;
-  return lista[Math.min(lista.length - 1, Math.floor(rng() * lista.length))];
+  if (peso !== 'esquecidos') return lista[Math.min(lista.length - 1, Math.floor(rng() * lista.length))];
+  const p = lista.map((j) => (!j.minutos ? 3 : !j.ultimo ? 1.5 : 1 + Math.min(2, (agora - j.ultimo) / (365 * 24 * 3600) * 2)));
+  let r = rng() * p.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < lista.length; i++) if ((r -= p[i]) < 0) return lista[i];
+  return lista[lista.length - 1];
 }
 
 /** Ate `n` itens em ordem aleatoria (as capas que passam na fita). */

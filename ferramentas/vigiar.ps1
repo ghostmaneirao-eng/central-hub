@@ -3,9 +3,18 @@
 # espera 4 s sem mudanca, compila (construir.ps1 -Local -Rapido) e deixa o Central.novo.exe + .sha256 ao
 # lado do Central.exe: a Central aberta se troca sozinha assim que nenhum app dela estiver rodando.
 # Os programas em Apps\ nao precisam disto: a propria Central reinicia o app quando o codigo dele muda.
-# Uso: "Vigiar e atualizar.cmd" (fica aberto; Ctrl+C para parar).
+# Uso: "Vigiar e atualizar.cmd" (fica aberto; Ctrl+C para parar) ou escondido pela Inicializacao do Windows
+# (ferramentas\ligar-vigia.ps1 cria o atalho; o log fica em Logs\vigiar.log).
 $ErrorActionPreference = 'Continue'
 $proj = Split-Path $PSScriptRoot
+# Um vigia so: o atalho da Inicializacao do Windows e o .cmd manual nao rodam juntos.
+$mutex = New-Object Threading.Mutex($false, 'Global\CentralVigiar')
+if (-not $mutex.WaitOne(0)) { Write-Host 'O vigia ja esta rodando.'; exit 0 }
+# Rodando escondido (Inicializacao do Windows): tudo vai para Logs\vigiar.log.
+if ($args -contains '-Oculto') {
+  New-Item -ItemType Directory -Force (Join-Path $proj 'Logs') | Out-Null
+  Start-Transcript -Path (Join-Path $proj 'Logs\vigiar.log') -Append | Out-Null
+}
 $alvos = @(
   @{ Pasta = (Join-Path $proj 'ui\src'); Filtro = '*' },
   @{ Pasta = (Join-Path $proj 'ui'); Filtro = 'index.html' },

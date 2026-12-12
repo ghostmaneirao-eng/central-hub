@@ -1,16 +1,18 @@
-// Analise do disco (`xee`): escolhe disco ou pasta, analisa em segundo plano (eventos arm-progresso e
-// arm-fim), mostra rosca por tipo, sugestoes, pastas (navegaveis) e maiores arquivos, com Lixeira.
+// Analise do disco: escolhe disco ou pasta, analisa em segundo plano (eventos arm-progresso e arm-fim, com
+// porcentagem e tempo restante), mostra a rosca por tipo (animada; clicar filtra o mapa e os arquivos),
+// sugestoes, o mapa de blocos das pastas (navegavel) e os maiores arquivos, com Lixeira e Desfazer.
 import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chamar } from "../../api";
+import { EASE_PAGINA } from "../../lib/movimento";
 import { formatarBytes } from "../../lib/projetos";
 import { Botao } from "../../ui/Botao";
 import { Cartao } from "../../ui/Cartao";
-
-export const CORES = ["#3B9CFF", "#30D158", "#FF9F0A", "#BF5AF2", "#64D2FF", "#FF375F", "#FFD60A", "#8E8E93"];
-export const CATEGORIAS = ["Documentos", "Imagens", "Vídeos", "Áudio", "Compactados", "Programas", "Sistema e cache", "Outros"];
+import { CATEGORIAS, corDaCategoria } from "./categorias";
+import { Confirmar } from "./Confirmar";
+import { Mapa, type Bloco } from "./Mapa";
 
 interface Disco {
   raiz: string;
@@ -25,17 +27,11 @@ interface Status {
   bytes: number;
   erro: string;
 }
-interface Pasta {
-  caminho: string;
-  nome: string;
-  tamanho: number;
-  tem_filhos: boolean;
-}
 interface Conteudo {
   tamanho: number;
   arquivos: number;
   categorias: number[];
-  pastas: Pasta[];
+  pastas: Bloco[];
   pequenos: number;
 }
 interface Arquivo {
@@ -53,13 +49,17 @@ const pasta = (caminho: string) => chamar<Conteudo>("arm_pasta", { caminho });
 const status = () => chamar<Status>("arm_status");
 const discos = () => chamar<Disco[]>("arm_discos");
 const abrir = (caminho: string) => chamar<void>("arm_abrir", { caminho });
-const maiores = (categoria?: number | null) => chamar<Arquivo[]>("arm_maiores", { categoria: categoria ?? null });
+const maiores = (categoria: number | null) => chamar<Arquivo[]>("arm_maiores", { categoria });
+const chaveDisco = (p: string) => p.replace(/[\\/]+$/, "").toLowerCase();
 
-function Rosca({ valores, total }: { valores: number[]; total: number }) {
+/** Rosca por tipo: os arcos se desenham em cascata; passar o mouse destaca, clicar filtra. */
+function Rosca({ valores, total, ativo, onEscolher }: { valores: number[]; total: number; ativo: number | null; onEscolher: (i: number | null) => void }) {
+  const [sobre, setSobre] = useState<number | null>(null);
   const volta = 2 * Math.PI * 58;
+  const foco = sobre ?? ativo;
   let andado = 0;
   return (
-    <svg className="arm-rosca" viewBox="0 0 160 160" role="img" aria-label="Tamanho por tipo de arquivo">
+    <svg className="arm-rosca otz-rosca" viewBox="0 0 160 160" role="img" aria-label="Tamanho por tipo de arquivo">
       <circle cx="80" cy="80" r={58} fill="none" stroke="var(--field)" strokeWidth="18" />
       {total > 0 &&
         valores.map((v, i) => {
@@ -68,28 +68,56 @@ function Rosca({ valores, total }: { valores: number[]; total: number }) {
           const desloc = -andado;
           andado += arco;
           return (
-            <circle key={i} cx="80" cy="80" r={58} fill="none" stroke={CORES[i]} strokeWidth="18" strokeDasharray={`${arco} ${volta - arco}`} strokeDashoffset={desloc} transform="rotate(-90 80 80)">
+            <motion.circle
+              key={i}
+              cx="80"
+              cy="80"
+              r={58}
+              fill="none"
+              stroke={corDaCategoria(i)}
+              strokeLinecap="butt"
+              strokeDashoffset={desloc}
+              transform="rotate(-90 80 80)"
+              style={{ cursor: "pointer" }}
+              initial={{ strokeDasharray: `0 ${volta}` }}
+              animate={{ strokeDasharray: `${arco} ${volta - arco}`, strokeWidth: foco === i ? 24 : 18, opacity: foco == null || foco === i ? 1 : 0.35 }}
+              transition={{ strokeDasharray: { duration: 0.7, ease: EASE_PAGINA, delay: i * 0.06 }, default: { duration: 0.2 } }}
+              onMouseEnter={() => setSobre(i)}
+              onMouseLeave={() => setSobre(null)}
+              onClick={() => onEscolher(ativo === i ? null : i)}
+            >
               <title>
                 {CATEGORIAS[i]}: {formatarBytes(v)}
               </title>
-            </circle>
+            </motion.circle>
           );
         })}
       <text x="80" y="76" textAnchor="middle" className="arm-rosca-num">
-        {formatarBytes(total)}
+        {formatarBytes(foco == null ? total : (valores[foco] ?? 0))}
       </text>
       <text x="80" y="95" textAnchor="middle" className="arm-rosca-rot">
-        no total
+        {foco == null ? "no total" : CATEGORIAS[foco].toLowerCase()}
       </text>
     </svg>
   );
 }
 
-export const Barra = ({ pct, cor }: { pct: number; cor: string }) => (
+/** Barra que cresce ao aparecer; zero nao desenha nada. */
+export const Barra = ({ pct, cor, atraso = 0 }: { pct: number; cor: string; atraso?: number }) => (
   <div className="arm-barra">
-    <span style={{ transform: `scaleX(${Math.max(1, Math.min(100, pct)) / 100})`, background: cor }} />
+    {pct > 0 && (
+      <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: Math.min(100, Math.max(0.6, pct)) / 100 }} transition={{ duration: 0.6, ease: EASE_PAGINA, delay: atraso }} style={{ background: cor }} />
+    )}
   </div>
 );
+
+/** "2 min", "40 s": tempo restante estimado pela velocidade media ate aqui. */
+function falta(lidos: number, total: number, desde: number) {
+  const seg = (Date.now() - desde) / 1000;
+  if (lidos <= 0 || seg < 3 || lidos >= total) return "";
+  const resto = ((total - lidos) / lidos) * seg;
+  return resto < 60 ? `cerca de ${Math.max(5, Math.round(resto / 5) * 5)} s` : `cerca de ${Math.round(resto / 60)} min`;
+}
 
 export function AnaliseDoDisco() {
   const [lista, setLista] = useState<Disco[] | null>(null);
@@ -99,61 +127,90 @@ export function AnaliseDoDisco() {
   const [grandes, setGrandes] = useState<Arquivo[]>([]);
   const [categoria, setCategoria] = useState<number | null>(null);
   const [prog, setProg] = useState({ arquivos: 0, bytes: 0, pasta: "" });
+  const [inicio, setInicio] = useState(Date.now());
   const [confirmar, setConfirmar] = useState<{ caminho: string; tamanho: number } | null>(null);
   const [erro, setErro] = useState("");
+  const [desfazer, setDesfazer] = useState<{ caminho: string; nome: string } | null>(null);
   const [aviso, setAviso] = useState("");
   const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
+  const [mergulho, setMergulho] = useState({ sentido: 1, y: 0 });
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
 
-  const carregar = useCallback(
-    async (caminho: string) => {
-      const c = await pasta(caminho);
-      setConteudo(c);
-      setAtual(caminho);
-      setSugestoes(await chamar<Sugestao[]>("arm_sugestoes").catch(() => []));
-      setGrandes(await maiores(categoria).catch(() => []));
-    },
-    [categoria],
-  );
+  /** Pasta + sugestoes. Os maiores arquivos tem o efeito proprio (dependem do filtro). */
+  const carregar = useCallback(async (caminho: string) => {
+    const [c, s] = await Promise.all([pasta(caminho), chamar<Sugestao[]>("arm_sugestoes").catch(() => [])]);
+    if (!vivo.current) return;
+    setConteudo(c);
+    setAtual(caminho);
+    setSugestoes(s);
+  }, []);
 
   useEffect(() => {
     discos()
       .then(setLista)
       .catch((e) => setErro(String(e)));
-    status().then(async (s) => {
-      setSt(s);
-      if (s.estado === "pronto") await carregar(s.raiz).catch((e) => setErro(String(e)));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    status()
+      .then(async (s) => {
+        setSt(s);
+        if (s.estado === "pronto") await carregar(s.raiz);
+      })
+      .catch((e) => setErro(String(e)));
+  }, [carregar]);
 
+  // eventos ligados uma vez so (antes religavam a cada troca de filtro)
   useEffect(() => {
     const fora: (() => void)[] = [];
-    let vivo = true;
-    listen<typeof prog>("arm-progresso", (e) => setProg(e.payload)).then((f) => (vivo ? fora.push(f) : f()));
+    let ligado = true;
+    const guardar = (f: () => void) => (ligado ? fora.push(f) : f());
+    listen<typeof prog>("arm-progresso", (e) => setProg(e.payload)).then(guardar);
     listen("arm-fim", async () => {
       const s = await status();
       setSt(s);
       if (s.estado === "pronto") await carregar(s.raiz).catch((e) => setErro(String(e)));
-    }).then((f) => (vivo ? fora.push(f) : f()));
+    }).then(guardar);
     return () => {
-      vivo = false;
+      ligado = false;
       fora.forEach((f) => f());
     };
   }, [carregar]);
 
+  const pronto = st?.estado === "pronto" && !!conteudo;
   useEffect(() => {
-    if (st?.estado === "pronto")
-      maiores(categoria)
-        .then(setGrandes)
-        .catch(() => {});
-  }, [categoria, st]);
+    if (!pronto) return;
+    let atual = true;
+    maiores(categoria)
+      .then((g) => atual && setGrandes(g))
+      .catch(() => {});
+    return () => {
+      atual = false;
+    };
+  }, [categoria, pronto, conteudo]);
+
+  useEffect(() => {
+    if (!desfazer) return;
+    const t = setTimeout(() => setDesfazer(null), 9000);
+    return () => clearTimeout(t);
+  }, [desfazer]);
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(""), 6000);
+    return () => clearTimeout(t);
+  }, [aviso]);
 
   async function analisar(raiz: string) {
     setErro("");
     setAviso("");
+    setDesfazer(null);
     setConteudo(null);
     setCategoria(null);
     setProg({ arquivos: 0, bytes: 0, pasta: raiz });
+    setInicio(Date.now());
     try {
       await chamar("arm_analisar", { raiz });
       setSt({ estado: "analisando", raiz, arquivos: 0, bytes: 0, erro: "" });
@@ -161,9 +218,7 @@ export function AnaliseDoDisco() {
       setErro(String(e));
     }
   }
-  // sentido do mergulho: 1 entra (cresce a partir da linha clicada), -1 sobe (encolhe)
-  const [mergulho, setMergulho] = useState({ sentido: 1, y: 0 });
-  async function entrar(p: Pasta, y: number) {
+  async function entrar(p: Bloco, y: number) {
     try {
       setMergulho({ sentido: 1, y });
       setConteudo(await pasta(p.caminho));
@@ -172,60 +227,91 @@ export function AnaliseDoDisco() {
       setErro(String(e));
     }
   }
-  function subir() {
-    if (!st?.raiz || atual === st.raiz) return;
-    const pai = atual.replace(/[\\/][^\\/]+[\\/]?$/, "") || st.raiz;
-    const destino = pai.length < st.raiz.length ? st.raiz : pai;
+  function irPara(destino: string) {
     setMergulho({ sentido: -1, y: 0 });
     pasta(destino)
       .then((c) => {
         setConteudo(c);
         setAtual(destino);
       })
-      .catch(() => setAtual(st.raiz));
+      .catch((e) => setErro(String(e)));
   }
   async function paraLixeira(alvo: { caminho: string }) {
     setConfirmar(null);
     setErro("");
-    setAviso("");
     try {
       await chamar("arm_lixeira", { caminho: alvo.caminho });
-      setAviso("Mandado para a Lixeira e os totais foram atualizados. Para liberar o espaço de vez, esvazie a Lixeira.");
+      setDesfazer({ caminho: alvo.caminho, nome: alvo.caminho.split(/[\\/]/).pop() || alvo.caminho });
       if (st) await carregar(atual || st.raiz).catch(() => {});
+    } catch (e) {
+      setErro(String(e));
+    }
+  }
+  async function restaurar() {
+    if (!desfazer) return;
+    const d = desfazer;
+    setDesfazer(null);
+    try {
+      await chamar("arm_restaurar", { caminho: d.caminho });
+      setAviso(`"${d.nome}" voltou para o lugar. Analise de novo para ele entrar nos totais.`);
     } catch (e) {
       setErro(String(e));
     }
   }
 
   const analisando = st?.estado === "analisando";
-  const pronto = st?.estado === "pronto" && conteudo;
-  const valores = useMemo(() => (conteudo ? conteudo.categorias : []), [conteudo]);
+  const valores = useMemo(() => conteudo?.categorias ?? [], [conteudo]);
   const total = valores.reduce((s, v) => s + v, 0);
-  const trilha = st?.raiz && atual ? atual.replace(st.raiz, "").split(/[\\/]/).filter(Boolean) : [];
+  const raiz = st?.raiz ?? "";
+  // trilha clicavel: cada pedaco volta direto para aquela pasta
+  const trilha = useMemo(() => {
+    if (!raiz || !atual) return [];
+    const partes = atual.slice(raiz.length).split(/[\\/]/).filter(Boolean);
+    const sep = raiz.endsWith("\\") || raiz.endsWith("/") ? "" : "\\";
+    return partes.map((nome, i) => ({ nome, caminho: raiz + sep + partes.slice(0, i + 1).join("\\") }));
+  }, [raiz, atual]);
+  // porcentagem: bytes lidos sobre o espaco usado do disco (so quando a analise e de um disco inteiro)
+  const discoDaAnalise = (lista ?? []).find((d) => chaveDisco(d.raiz) === chaveDisco(raiz));
+  const usadoDoDisco = discoDaAnalise ? discoDaAnalise.total - discoDaAnalise.livre : 0;
+  const pctAnalise = usadoDoDisco ? Math.min(99, (prog.bytes / usadoDoDisco) * 100) : null;
 
   return (
-    <div className="arm">
-      {erro && (
-        <p className="erro-box" role="alert">
-          {erro}
-        </p>
-      )}
-      {aviso && (
-        <p className="arm-aviso" role="status">
-          {aviso}
-        </p>
-      )}
+    <div className="arm otz-arm">
+      <AnimatePresence>
+        {erro && (
+          <motion.p key="erro" className="erro-box" role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            {erro}
+          </motion.p>
+        )}
+        {desfazer && (
+          <motion.div key="desfazer" className="otz-toast" role="status" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.25, ease: EASE_PAGINA }}>
+            <span>
+              <b>{desfazer.nome}</b> foi para a Lixeira.
+            </span>
+            <Botao variant="secondary" size="sm" onClick={restaurar}>
+              Desfazer
+            </Botao>
+            <i className="otz-toast-tempo" />
+          </motion.div>
+        )}
+        {aviso && (
+          <motion.p key="aviso" className="arm-aviso" role="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            {aviso}
+          </motion.p>
+        )}
+      </AnimatePresence>
+
       {!analisando && !pronto && (
         <section className="arm-discos" aria-label="Discos">
           <h3 className="arm-titulo">Escolha o que analisar</h3>
           <div className="arm-grade">
-            {(lista ?? []).map((d) => {
+            {(lista ?? []).map((d, k) => {
               const usado = d.total - d.livre;
               const pct = d.total ? (usado / d.total) * 100 : 0;
               return (
                 <Cartao key={d.raiz} as="button" variant="selectable" className="arm-disco" onClick={() => analisar(d.raiz)}>
                   <b>Disco {d.letra}:</b>
-                  <Barra pct={pct} cor={pct > 90 ? "#FF453A" : "#3B9CFF"} />
+                  <Barra pct={pct} cor={pct > 90 ? "var(--red)" : "var(--azul)"} atraso={k * 0.06} />
                   <span className="muted small">
                     {formatarBytes(usado)} de {formatarBytes(d.total)} usados · {formatarBytes(d.livre)} livres
                   </span>
@@ -248,19 +334,22 @@ export function AnaliseDoDisco() {
           </div>
         </section>
       )}
+
       {analisando && (
-        <section className="arm-analisando" role="status" aria-live="polite">
-          <div className="arm-skel-rosca sk" />
-          <div className="arm-skel-lista">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="sk block" style={{ height: 36 }} />
-            ))}
+        <section className="arm-analisando otz-analisando" role="status" aria-live="polite">
+          <div className="otz-prog-num">
+            <b>{pctAnalise != null ? `${Math.floor(pctAnalise)}%` : prog.arquivos.toLocaleString("pt-BR")}</b>
+            <span className="muted small">{pctAnalise != null ? "analisado" : "arquivos lidos"}</span>
+          </div>
+          <div className={`otz-prog-barra${pctAnalise == null ? " indeterminada" : ""}`}>
+            <motion.span animate={{ scaleX: (pctAnalise ?? 30) / 100 }} transition={{ duration: 0.4, ease: "easeOut" }} />
           </div>
           <p className="arm-prog">
-            <b>Analisando {st?.raiz}</b>
+            <b>Analisando {raiz}</b>
             <br />
             <span className="muted small">
               {prog.arquivos.toLocaleString("pt-BR")} arquivos · {formatarBytes(prog.bytes)}
+              {pctAnalise != null && usadoDoDisco ? ` · ${falta(prog.bytes, usadoDoDisco, inicio)}` : ""}
             </span>
           </p>
           <p className="muted small arm-pasta-atual">{prog.pasta}</p>
@@ -269,18 +358,23 @@ export function AnaliseDoDisco() {
           </Botao>
         </section>
       )}
+
       {pronto && conteudo && (
         <>
           <div className="arm-topo">
-            <div className="arm-trilha">
-              <Botao variant="secondary" onClick={subir} disabled={atual === st?.raiz}>
-                Subir
-              </Botao>
-              <span className="muted small">
-                {st?.raiz}
-                {trilha.length ? " › " + trilha.join(" › ") : ""}
-              </span>
-            </div>
+            <nav className="arm-trilha otz-trilha" aria-label="Caminho">
+              <button className="otz-migalha" disabled={atual === raiz} onClick={() => irPara(raiz)}>
+                {raiz}
+              </button>
+              {trilha.map((t, i) => (
+                <span key={t.caminho} className="otz-migalha-par">
+                  <span className="muted">›</span>
+                  <button className="otz-migalha" disabled={i === trilha.length - 1} onClick={() => irPara(t.caminho)}>
+                    {t.nome}
+                  </button>
+                </span>
+              ))}
+            </nav>
             <Botao
               variant="secondary"
               onClick={() => {
@@ -294,21 +388,22 @@ export function AnaliseDoDisco() {
             </Botao>
           </div>
           <div className="arm-resumo">
-            <Rosca valores={valores} total={total} />
+            <Rosca valores={valores} total={total} ativo={categoria} onEscolher={setCategoria} />
             <div className="arm-legenda">
               {CATEGORIAS.map((c, i) => (
                 <button key={c} className={`arm-leg ${categoria === i ? "on" : ""}`} onClick={() => setCategoria(categoria === i ? null : i)} aria-pressed={categoria === i}>
-                  <i style={{ background: CORES[i] }} />
+                  <i style={{ background: corDaCategoria(i) }} />
                   <span>{c}</span>
                   <b>{formatarBytes(valores[i] ?? 0)}</b>
                 </button>
               ))}
             </div>
           </div>
-          {atual === st?.raiz && sugestoes.length > 0 && (
-            <Cartao as="section" className="arm-sug" aria-label="Sugestões">
+          {atual === raiz && sugestoes.length > 0 && (
+            <Cartao as="section" className="arm-sug otz-sug" aria-label="Sugestões">
               <h3 className="arm-titulo">
-                Sugestões <span className="muted small">lugares que costumam acumular espaço</span>
+                Dá para liberar até <b className="otz-destaque">{formatarBytes(sugestoes.reduce((s, x) => s + x.tamanho, 0))}</b>{" "}
+                <span className="muted small">em lugares que costumam acumular espaço</span>
               </h3>
               {sugestoes.map((s) => (
                 <div key={s.caminho} className="arm-sug-item">
@@ -326,89 +421,74 @@ export function AnaliseDoDisco() {
               ))}
             </Cartao>
           )}
-          <div className="arm-duas">
-            <motion.section
-              key={atual}
-              className="arm-lista"
-              aria-label="Pastas"
-              initial={{ opacity: 0, scale: mergulho.sentido > 0 ? 0.9 : 1.08 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-              style={{ transformOrigin: `50% ${mergulho.y}px` }}
-            >
-              <h3 className="arm-titulo">
-                Pastas{" "}
-                <span className="muted small">
-                  {formatarBytes(conteudo.tamanho)} · {conteudo.arquivos.toLocaleString("pt-BR")} arquivos
-                </span>
-              </h3>
-              {conteudo.pastas.length === 0 && <p className="muted">Nada grande aqui dentro.</p>}
-              {conteudo.pastas.map((p) => (
-                <div key={p.caminho} className="arm-item">
-                  <button className="arm-nav" onClick={(e) => entrar(p, (e.currentTarget.parentElement?.offsetTop ?? 0))} disabled={!p.tem_filhos} title={p.caminho}>
-                    <span className="arm-nome">{p.nome}</span>
-                    <span className="muted small">{formatarBytes(p.tamanho)}</span>
+          <motion.section
+            key={atual}
+            className="otz-mapa-sec"
+            aria-label="Pastas"
+            initial={{ opacity: 0, scale: mergulho.sentido > 0 ? 0.94 : 1.05 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.32, ease: EASE_PAGINA }}
+            style={{ transformOrigin: `50% ${mergulho.y}px` }}
+          >
+            <h3 className="arm-titulo">
+              Pastas{categoria != null && <span className="muted small"> · só {CATEGORIAS[categoria].toLowerCase()}</span>}{" "}
+              <span className="muted small">
+                {formatarBytes(conteudo.tamanho)} · {conteudo.arquivos.toLocaleString("pt-BR")} arquivos · clique para entrar
+              </span>
+            </h3>
+            <Mapa blocos={conteudo.pastas} categoria={categoria} onEntrar={entrar} />
+            {conteudo.pequenos > 0 && <p className="muted small">+ {formatarBytes(conteudo.pequenos)} em pastas pequenas</p>}
+            <div className="otz-pastas-acoes">
+              {conteudo.pastas.slice(0, 8).map((p) => (
+                <span key={p.caminho} className="otz-chip">
+                  <button onClick={() => abrir(p.caminho).catch((e) => setErro(String(e)))} title={`Abrir ${p.caminho}`}>
+                    {p.nome}
                   </button>
-                  <Barra pct={conteudo.tamanho ? (p.tamanho / conteudo.tamanho) * 100 : 0} cor="#3B9CFF" />
+                  <button className="otz-chip-x" aria-label={`Mandar para a Lixeira: ${p.nome}`} title="Mandar para a Lixeira" onClick={() => setConfirmar(p)}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </motion.section>
+          <section className="arm-lista" aria-label="Maiores arquivos">
+            <h3 className="arm-titulo">Maiores arquivos {categoria !== null && <span className="muted small">· {CATEGORIAS[categoria]}</span>}</h3>
+            {grandes.length === 0 && <p className="muted">Nenhum arquivo grande{categoria !== null ? " desse tipo" : ""}.</p>}
+            {grandes.slice(0, 40).map((a, k) => {
+              const nome = a.caminho.split(/[\\/]/).pop();
+              return (
+                <motion.div key={a.caminho} className="arm-item" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: Math.min(k, 10) * 0.02 }}>
+                  <div className="arm-nav arm-arq">
+                    <span className="arm-nome" title={a.caminho}>
+                      {nome}
+                    </span>
+                    <span className="muted small">{formatarBytes(a.tamanho)}</span>
+                  </div>
+                  <Barra pct={grandes[0]?.tamanho ? (a.tamanho / grandes[0].tamanho) * 100 : 0} cor={categoria != null ? corDaCategoria(categoria) : "var(--azul)"} atraso={Math.min(k, 10) * 0.02} />
                   <div className="arm-acoes">
-                    <Botao variant="secondary" size="sm" onClick={() => abrir(p.caminho).catch((e) => setErro(String(e)))}>
+                    <Botao variant="secondary" size="sm" onClick={() => abrir(a.caminho).catch((e) => setErro(String(e)))}>
                       Abrir
                     </Botao>
-                    <Botao variant="secondary" size="sm" aria-label={`Mover para a lixeira: ${p.nome}`} onClick={() => setConfirmar(p)}>
+                    <Botao variant="secondary" size="sm" aria-label={`Mover para a lixeira: ${nome}`} onClick={() => setConfirmar(a)}>
                       Lixeira
                     </Botao>
                   </div>
-                </div>
-              ))}
-              {conteudo.pequenos > 0 && <p className="muted small">+ {formatarBytes(conteudo.pequenos)} em pastas pequenas</p>}
-            </motion.section>
-            <section className="arm-lista" aria-label="Maiores arquivos">
-              <h3 className="arm-titulo">Maiores arquivos {categoria !== null && <span className="muted small">· {CATEGORIAS[categoria]}</span>}</h3>
-              {grandes.length === 0 && <p className="muted">Nenhum arquivo grande{categoria !== null ? " desse tipo" : ""}.</p>}
-              {grandes.slice(0, 40).map((a) => {
-                const nome = a.caminho.split(/[\\/]/).pop();
-                return (
-                  <div key={a.caminho} className="arm-item">
-                    <div className="arm-nav arm-arq">
-                      <span className="arm-nome" title={a.caminho}>
-                        {nome}
-                      </span>
-                      <span className="muted small">{formatarBytes(a.tamanho)}</span>
-                    </div>
-                    <div className="arm-acoes">
-                      <Botao variant="secondary" size="sm" onClick={() => abrir(a.caminho).catch((e) => setErro(String(e)))}>
-                        Abrir
-                      </Botao>
-                      <Botao variant="secondary" size="sm" aria-label={`Mover para a lixeira: ${nome}`} onClick={() => setConfirmar(a)}>
-                        Lixeira
-                      </Botao>
-                    </div>
-                  </div>
-                );
-              })}
-            </section>
-          </div>
+                </motion.div>
+              );
+            })}
+          </section>
         </>
       )}
-      {confirmar && (
-        <div className="arm-modal" role="dialog" aria-modal="true" aria-label="Confirmar">
-          <div className="arm-modal-caixa glass-overlay">
-            <b>Mandar para a Lixeira?</b>
-            <p className="muted small">
+      <Confirmar aberto={!!confirmar} titulo="Mandar para a Lixeira?" confirmar="Mandar para a Lixeira" onCancelar={() => setConfirmar(null)} onConfirmar={() => confirmar && void paraLixeira(confirmar)}>
+        {confirmar && (
+          <>
+            <p className="muted small otz-quebra">
               {confirmar.caminho} · {formatarBytes(confirmar.tamanho)}
             </p>
-            <p className="muted small">Dá para restaurar pela Lixeira do Windows. Nada é apagado de vez.</p>
-            <div className="arm-acoes-modal">
-              <Botao variant="secondary" onClick={() => setConfirmar(null)}>
-                Cancelar
-              </Botao>
-              <Botao variant="danger" onClick={() => void paraLixeira(confirmar)}>
-                Mandar para a Lixeira
-              </Botao>
-            </div>
-          </div>
-        </div>
-      )}
+            <p className="muted small">Dá para desfazer logo depois, ou restaurar pela Lixeira do Windows. Nada é apagado de vez.</p>
+          </>
+        )}
+      </Confirmar>
     </div>
   );
 }

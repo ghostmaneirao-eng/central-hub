@@ -3,6 +3,7 @@
 // `?rota=alternativa` forca a rota (diagnostico). Servidor fora por 15 s sem video = transmissao encerrada.
 import { criarCasas } from './codeslots.js';
 import { createRelayView, relayViewSupported } from './relay-view.js';
+import { aCada } from './ritmo.js';
 
 const $ = (id) => document.getElementById(id);
 const busca = new URLSearchParams(location.search);
@@ -33,11 +34,17 @@ const st = {
 };
 
 // ---------- entrada ----------
-const casas = criarCasas($('casas'), {
-  tamanho: 6,
-  onCompleto: () => ($('entrar').disabled = false),
-});
-$('codigo').addEventListener('input', () => ($('entrar').disabled = casas.valor().length < 4));
+const casas = criarCasas($('casas'), { tamanho: 6, onCompleto: () => rotuloEntrar() });
+/** O botao diz o que falta em vez de so ficar apagado. */
+function rotuloEntrar() {
+  if (QR && !st.assistindo) return;
+  const falta = 6 - casas.valor().length;
+  const pouco = falta > 2; // codigos fixos podem ter 4 ou 5 caracteres
+  $('entrar').disabled = pouco;
+  $('entrar').textContent = pouco ? `Faltam ${falta} caracteres` : 'Entrar';
+}
+$('codigo').addEventListener('input', rotuloEntrar);
+rotuloEntrar();
 
 function selo(texto, classe = '') {
   const el = $('estado');
@@ -99,7 +106,7 @@ function receber(m) {
       $('entrar').disabled = false;
       return;
     case 'error':
-      $('entrar').disabled = false;
+      rotuloEntrar();
       if (m.code === 'bad-code') casas.erro();
       erro(m.msg || 'Não deu para entrar.');
       return;
@@ -162,6 +169,7 @@ function receber(m) {
 function comecarAssistir() {
   if (st.assistindo) return;
   st.assistindo = true;
+  st.desde = Date.now();
   document.body.classList.add('vendo');
   $('entrada').classList.add('hidden');
   $('assistir').classList.remove('hidden');
@@ -169,7 +177,7 @@ function comecarAssistir() {
   mostrarHud();
   $('ouvir').classList.remove('hidden');
   if (matchMedia('(pointer: coarse)').matches) telaCheia(true); // celular: tela cheia em paisagem
-  setInterval(estatisticas, 2000);
+  aCada(2000, estatisticas);
 }
 
 const videoChegando = () => (st.modo === 'rota' ? st.relay?.contadores.desenhados > 0 : $('video').readyState >= 2);
@@ -192,6 +200,7 @@ function encerrar(titulo, texto) {
   st.fim = true;
   sessionStorage.removeItem('ct.token');
   clearTimeout(st.timerP2P);
+  clearInterval(st.esperaRota);
   st.pc?.close();
   st.relay?.parar();
   try {
@@ -202,7 +211,30 @@ function encerrar(titulo, texto) {
   selo('Encerrado', 'erro');
   if (!st.assistindo) comecarAssistir();
   $('ouvir').classList.add('hidden');
-  sobre(titulo, texto, false, { rotulo: 'Entrar com outro código', acao: () => location.assign('/') });
+  $('reagir').classList.add('hidden');
+  // tela de fim: o video congelado sai de cena e fica o resumo
+  $('video').classList.add('apagado');
+  $('tela-rota').classList.add('apagado');
+  const min = st.desde ? Math.round((Date.now() - st.desde) / 60000) : 0;
+  const r = $('sobre-resumo');
+  r.textContent = st.desde ? (min < 1 ? 'Você assistiu menos de um minuto.' : `Você assistiu ${min} min.`) : '';
+  r.classList.toggle('hidden', !st.desde);
+  $('sobre').classList.add('fim');
+  sobre(titulo, texto, false, { rotulo: 'Entrar em outra sala', acao: () => location.assign('/') });
+}
+
+// ---------- reacoes ----------
+const REACOES = ['👏', '😂', '😮', '❤️', '🔥', '👍'];
+for (const e of REACOES) {
+  const b = Object.assign(document.createElement('button'), { className: 'reacao-btn', textContent: e, type: 'button' });
+  b.setAttribute('aria-label', 'Reagir ' + e);
+  b.onclick = () => {
+    enviar({ t: 'react', e });
+    b.classList.remove('foi');
+    void b.offsetWidth;
+    b.classList.add('foi');
+  };
+  $('reagir').append(b);
 }
 
 // ---------- P2P ----------
@@ -268,10 +300,17 @@ function rotaAlternativa(motivo) {
   enviar({ t: 'relay', on: true });
   console.info('Rota alternativa:', motivo);
   if (!st.pausado) sobre('Conectando pela rota alternativa…', 'A conexão direta não fechou; o vídeo vem pelo servidor (até 30 fps).', true);
-  const espera = setInterval(() => {
+  // espera o primeiro quadro; desiste em 20 s (antes a checagem rodava para sempre se nada chegasse)
+  const inicio = Date.now();
+  clearInterval(st.esperaRota);
+  st.esperaRota = setInterval(() => {
+    if (st.fim) return clearInterval(st.esperaRota);
     if (st.relay?.contadores.desenhados > 0) {
-      clearInterval(espera);
+      clearInterval(st.esperaRota);
       if (!st.pausado && !st.hostFora) esconderSobre();
+    } else if (Date.now() - inicio > 20_000 && !st.pausado && !st.hostFora) {
+      clearInterval(st.esperaRota);
+      sobre('A tela não chegou', 'Nem a conexão direta nem a rota alternativa trouxeram vídeo.', false, { rotulo: 'Tentar de novo', acao: () => location.reload() });
     }
   }, 300);
 }

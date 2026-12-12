@@ -6,7 +6,7 @@ import { criarAjudante } from './prebuilt.js';
 /** "n:3" -> {acao:'n', n:3}; "prev"/"next" -> {acao}; "ocupado:X" -> {acao:'ocupado', tecla}; resto -> null. */
 export function lerLinha(l) {
   const t = String(l).trim();
-  if (t === 'prev' || t === 'next' || t === 'pronto') return { acao: t };
+  if (t === 'prev' || t === 'next' || t === 'pronto' || t === 'pause') return { acao: t };
   const n = /^n:([1-9])$/.exec(t);
   if (n) return { acao: 'n', n: +n[1] };
   const o = /^ocupado:(.{1,40})$/.exec(t);

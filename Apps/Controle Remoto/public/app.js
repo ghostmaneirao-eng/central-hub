@@ -6,9 +6,12 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const svg = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const pintarIcones = (raiz = document) => raiz.querySelectorAll('i[data-i]').forEach(e => { e.innerHTML = svg(e.dataset.i); });
+pintarIcones();
 
 // ---------- ajustes (salvos no celular) ----------
-const S = Object.assign({ sens: 1.6, autoEnter: true, contin: false, cap: true, invX: false, invY: false, lang: 'pt-BR' }, (() => { try { return JSON.parse(store.get('S') || '{}'); } catch { return {}; } })());
+const S = Object.assign({ sens: 1.6, autoEnter: true, contin: false, cap: true, invX: false, invY: false, lang: 'pt-BR', inercia: true, vibra: true, favs: [] }, (() => { try { return JSON.parse(store.get('S') || '{}'); } catch { return {}; } })());
 const saveS = () => store.set('S', JSON.stringify(S));
 
 // ---------- pareamento: o QR vale uma vez, o celular troca por uma chave só dele ----------
@@ -19,19 +22,19 @@ let key = store.get('key');
 store.set('token', '');   // o token único antigo não existe mais
 
 const LOCKS = {
-  none: ['📷', 'Pareie com o QR', 'Abra o painel do Controle pelo Celular na Central, no PC, e escaneie o QR com a câmera do celular.'],
-  pairing: ['🔗', 'Pareando…', 'Só um instante.'],
-  expired: ['⏱', 'Esse QR expirou', 'O QR do PC renova sozinho a cada 90 segundos e só vale uma vez. Escaneie o que está na tela agora.'],
-  old: ['♻️', 'QR antigo', 'O controle ficou mais seguro e precisa de um QR novo. Escaneie o que aparece no painel do PC.'],
-  revoked: ['🚫', 'Aparelho removido', 'Este celular foi removido no PC. Escaneie o QR de novo para voltar a controlar.'],
-  many: ['🛑', 'Tentativas demais', 'Espere uns minutos e escaneie de novo.'],
-  offline: ['📡', 'Sem conexão com o PC', 'Confira se o celular está no mesmo Wi-Fi do PC e se o programa está aberto.'],
+  none: ['camera', 'Pareie com o QR', 'Abra o painel do Controle pelo Celular na Central, no PC, e escaneie o QR com a câmera do celular.'],
+  pairing: ['link', 'Pareando…', 'Só um instante.'],
+  expired: ['clock', 'Esse QR expirou', 'O QR do PC renova sozinho a cada 90 segundos e só vale uma vez. Escaneie o que está na tela agora.'],
+  old: ['refresh-cw', 'QR antigo', 'O controle ficou mais seguro e precisa de um QR novo. Escaneie o que aparece no painel do PC.'],
+  revoked: ['ban', 'Aparelho removido', 'Este celular foi removido no PC. Escaneie o QR de novo para voltar a controlar.'],
+  many: ['hand', 'Tentativas demais', 'Espere uns minutos e escaneie de novo.'],
+  offline: ['wifi-off', 'Sem conexão com o PC', 'Confira se o celular está no mesmo Wi-Fi do PC e se o programa está aberto.'],
 };
 function setLock(name) {
   const box = $('#lock');
   if (!name) { box.classList.remove('on'); return; }
   const [ico, t, p] = LOCKS[name];
-  box.querySelector('.lk-ico').textContent = ico; box.querySelector('h2').textContent = t; box.querySelector('p').textContent = p;
+  box.querySelector('.lk-ico').innerHTML = svg(ico); box.querySelector('h2').textContent = t; box.querySelector('p').textContent = p;
   box.dataset.state = name; box.classList.add('on');
 }
 function deviceName() {
@@ -50,14 +53,24 @@ async function pairNow() {
 async function keyStillValid() { try { const r = await fetch('/api/check?k=' + encodeURIComponent(key || ''), { cache: 'no-store' }); return r.ok; } catch { return true; } }
 function dropKey(why) { key = null; store.set('key', ''); setLock(why); }
 
-let ws = null, failStreak = 0, paused = false;
+let ws = null, failStreak = 0, paused = false, reconT = null;
+// comandos discretos (clique, tecla, atalho) que chegam com a conexao caida esperam ate 4 s e vao quando volta
+let pendentes = [];
+const DISCRETOS = new Set(['b', 'k', 'c', 'txt', 'bs', 'pw']);
 const dot = $('#dot');
 function setPaused(on) { if (on) largarArraste(); paused = on; $('#app').classList.toggle('paused', on); if (on) toast('Controle pausado no PC', 2600); }
 function connect() {
+  clearTimeout(reconT); reconT = null;
+  if (ws && ws.readyState <= 1) return;   // ja conectando ou conectado: nada de socket duplicado
   if (!key) { setLock(legacyQr ? 'old' : 'none'); $('#modeApp').textContent = 'não pareado'; return; }
   let opened = false;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?k=${encodeURIComponent(key)}`);
-  ws.onopen = () => { opened = true; failStreak = 0; dot.classList.add('on'); $('#app').classList.remove('semrede'); setLock(null); $('#modeApp').textContent = 'conectado'; };
+  ws.onopen = () => {
+    const agora = Date.now(), validos = pendentes.filter(p => agora - p.t < 4000);
+    pendentes = [];
+    for (const p of validos) ws.send(p.s);
+    if (validos.length) toast(`Reconectado: enviei ${validos.length} comando(s) que ficaram esperando`);
+    opened = true; failStreak = 0; dot.classList.add('on'); $('#app').classList.remove('semrede'); setLock(null); $('#modeApp').textContent = 'conectado'; };
   ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'ctx') onCtx(m); else if (m.t === 'paused') setPaused(!!m.on); else if (m.t === 'hello') setPaused(!!m.paused); } catch {} };
   ws.onclose = async ev => {
     dot.classList.remove('on');
@@ -66,12 +79,23 @@ function connect() {
     if (!opened && ++failStreak >= 2 && !(await keyStillValid())) return dropKey('revoked');
     $('#modeApp').textContent = 'reconectando…';
     $('#app').classList.add('semrede');
-    setTimeout(connect, Math.min(1500 * (1 + failStreak), 6000));
+    reconT = setTimeout(connect, document.hidden ? 6000 : Math.min(800 * (1 + failStreak), 4000));
   };
   ws.onerror = () => ws.close();
 }
-const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch {} };
+let ultimoBotao = null;
+const send = o => {
+  const s = JSON.stringify(o);
+  if (ws && ws.readyState === 1) return ws.send(s);
+  if (!DISCRETOS.has(o.t)) return;   // movimento velho nao faz sentido reenviar
+  pendentes.push({ s, t: Date.now() }); if (pendentes.length > 20) pendentes.shift();
+  if (ultimoBotao) { ultimoBotao.classList.remove('perdido'); void ultimoBotao.offsetWidth; ultimoBotao.classList.add('perdido'); }
+  toast('Sem conexão: guardo o comando por 4 s');
+  connect();
+};
+// vibracao com padrao por acao (15): toque, direito, segurar, aviso
+const VIBRA = { toque: 8, direito: [8, 40, 8], longo: 25, aviso: [20, 60, 20], ok: [10, 30, 30] };
+const buzz = (tipo = 'toque') => { if (!S.vibra) return; try { navigator.vibrate && navigator.vibrate(VIBRA[tipo] || 8); } catch {} };
 
 let toastT;
 function toast(t, ms = 1800) {
@@ -79,7 +103,8 @@ function toast(t, ms = 1800) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('is-open'), ms);
 }
 async function keepAwake() { try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); if (!ws || ws.readyState > 1) connect(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); if (key && (!ws || ws.readyState > 1)) connect(); } });
+addEventListener('online', () => { if (key && (!ws || ws.readyState > 1)) connect(); });
 addEventListener('pointerdown', keepAwake, { once: true });
 
 // ---------- animações de texto/ícone (transitions.dev) ----------
@@ -92,14 +117,14 @@ function swapText(el, text) {
 const iconBox = $('#modeIcon');
 function swapIcon(glyph) {
   const next = iconBox.dataset.state === 'a' ? 'b' : 'a';
-  iconBox.querySelector(`[data-icon="${next}"]`).textContent = glyph;
+  iconBox.querySelector(`[data-icon="${next}"]`).innerHTML = svg(glyph);
   iconBox.dataset.state = next;
 }
 
 // ---------- modos (o app muda conforme o que está no PC) ----------
 const MODES = {
-  desktop: { label: 'Mouse', icon: '🖱' }, browse: { label: 'Navegar', icon: '🌐' }, video: { label: 'Vídeo', icon: '▶' },
-  music: { label: 'Música', icon: '♪' }, slides: { label: 'Slides', icon: '▦' }, text: { label: 'Escrever', icon: '⌨' },
+  desktop: { label: 'Mouse', icon: 'mouse-pointer-2' }, browse: { label: 'Navegar', icon: 'globe' }, video: { label: 'Vídeo', icon: 'play' },
+  music: { label: 'Música', icon: 'eighth-notes' }, slides: { label: 'Slides', icon: 'presentation' }, text: { label: 'Escrever', icon: 'type' },
 };
 let detected = 'desktop', forced = null, shown = 'desktop', ctx = {};
 const effective = () => forced || detected;
@@ -107,23 +132,51 @@ const effective = () => forced || detected;
 function renderMode(announce) {
   const m = effective();
   const label = MODES[m].label + (forced ? ' · fixo' : '');
+  $('#app').dataset.mode = m;
   $('#modePill').classList.toggle('forced', !!forced);
   if (m !== shown) {
-    $$('.panel').forEach(p => { const on = p.dataset.mode === m; p.dataset.open = String(on); p.inert = !on; p.setAttribute('aria-hidden', String(!on)); });
+    $$('.panel').forEach(p => {
+      const on = p.dataset.mode === m; p.dataset.open = String(on); p.inert = !on; p.setAttribute('aria-hidden', String(!on));
+      if (on && !reduced) { p.classList.remove('entrando'); void p.offsetWidth; p.classList.add('entrando'); setTimeout(() => p.classList.remove('entrando'), 700); }
+    });
     swapIcon(MODES[m].icon);
     shown = m;
     if (announce) toast(`Modo ${MODES[m].label}`);
     $('#kbBtn').classList.toggle('sel', m === 'text');
   }
   swapText($('#modeLabel'), label);
-  const app = ctx.app ? ctx.app + (ctx.playing && m !== 'text' ? ' · ♪' : '') : 'conectado';
+  const app = ctx.app ? ctx.app + (ctx.playing && m !== 'text' ? ' · tocando' : '') : 'conectado';
   $('#modeApp').textContent = app;
   $('#autoSub').textContent = 'agora: ' + MODES[detected].label.toLowerCase();
+}
+// 16: o que esta tocando, a partir do titulo da janela (tira " - YouTube - Google Chrome" e afins)
+function tituloLimpo(t, app) {
+  t = String(t || '').replace(/^\(\d+\)\s*/, '');
+  for (const lixo of [' - Google Chrome', ' - Microsoft​ Edge', ' - Microsoft Edge', ' — Mozilla Firefox', ' - Mozilla Firefox', ' - Brave', ' - Opera', ' - YouTube', ' - VLC media player', ' | Netflix', ' - Twitch']) t = t.split(lixo).join('');
+  return t.trim() && t.trim() !== app ? t.trim() : '';
+}
+function desenharTocando() {
+  const t = tituloLimpo(ctx.title, ctx.app);
+  $$('.np').forEach(np => {
+    np.classList.toggle('on', !!(t && ctx.playing));
+    np.querySelector('.np-t').textContent = t ? t : ctx.playing ? `Tocando no ${ctx.app || 'PC'}` : 'Nada tocando';
+  });
+}
+// 17: barra de volume (o PC manda o nivel; arrastar ajusta pelas teclas de volume)
+let volAtual = null;
+function desenharVolume() {
+  $$('.vol-barra').forEach(bar => {
+    bar.style.setProperty('--v', volAtual == null ? 0 : volAtual);
+    bar.classList.toggle('mudo', !!ctx.mute);
+    bar.querySelector('b').textContent = volAtual == null ? 'volume' : ctx.mute ? 'mudo' : `${volAtual}%`;
+  });
 }
 function onCtx(m) {
   const was = detected;
   ctx = m; detected = MODES[m.mode] ? m.mode : 'desktop';
+  if (typeof m.vol === 'number') volAtual = m.vol;
   renderMode(!forced && detected !== was);
+  desenharTocando(); desenharVolume();
 }
 $$('.panel').forEach(p => { p.inert = p.dataset.open !== 'true'; });
 
@@ -141,6 +194,27 @@ function hideSheet() {
   openSheet.dataset.open = 'false'; openSheet.setAttribute('aria-hidden', 'true'); back.classList.remove('on'); openSheet = null;
 }
 back.addEventListener('click', hideSheet);
+$$('.sheet').forEach(sh => {
+  let y0 = null, t0 = 0, dy = 0;
+  sh.addEventListener('touchstart', e => {
+    // so puxa pela alca/titulo ou quando a lista ja esta no topo
+    if (sh.scrollTop > 0 && !e.target.closest('.grab,h2')) return;
+    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0;
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { sh.style.removeProperty('--puxa'); return; }
+    sh.classList.add('arrastando');
+    sh.style.setProperty('--puxa', `${dy < 120 ? dy : 120 + (dy - 120) * 0.8}px`);
+  }, { passive: true });
+  sh.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    const vel = dy / Math.max(1, performance.now() - t0);
+    sh.classList.remove('arrastando'); sh.style.removeProperty('--puxa'); y0 = null;
+    if (dy > 110 || vel > 0.6) { buzz(); hideSheet(); }
+  });
+});
 $$('.grab').forEach(g => g.addEventListener('click', hideSheet));
 $('#moreBtn').addEventListener('click', () => { buzz(); showSheet('more'); });
 $('#modePill').addEventListener('click', () => {
@@ -185,13 +259,32 @@ requestAnimationFrame(() => moveTab(activeTab(), false));
 
 // ---------- botões de ação ----------
 function fire(el) {
-  buzz();
-  if (el.dataset.action === 'closewin') { if (confirm('Fechar a janela ativa do PC?')) send({ t: 'c', keys: ['alt', 'f4'] }); return; }
+  ultimoBotao = el;
+  buzz(el.dataset.click === 'r' ? 'direito' : 'toque');
+  if (el.dataset.action === 'closewin') { send({ t: 'c', keys: ['alt', 'f4'] }); toast('Janela fechada'); return; }
+  if (el.dataset.pw) {
+    send({ t: 'pw', a: el.dataset.pw });
+    const msg = { lock: 'PC bloqueado', sleep: 'Suspendendo o PC…', off: 'O PC desliga em 60 s', cancel: 'Desligamento cancelado' }[el.dataset.pw];
+    toast(msg, 2600);
+    $('#cancelOff').hidden = el.dataset.pw !== 'off';
+    if (el.dataset.pw === 'off') setTimeout(() => { $('#cancelOff').hidden = true; }, 60000);
+    return;
+  }
   if (el.dataset.key) send({ t: 'k', k: el.dataset.key });
   else if (el.dataset.combo) { const keys = el.dataset.combo.split(','); keys.length === 1 ? send({ t: 'k', k: keys[0] }) : send({ t: 'c', keys }); }
   else if (el.dataset.click) send({ t: 'b', b: el.dataset.click, a: 'c' });
 }
-$$('[data-key],[data-combo],[data-click],[data-action]').forEach(el => {
+// 3: acoes perigosas pedem segurar 0,8 s (anel enchendo) em vez do confirm() do navegador
+function ligarSegurar(el) {
+  let t = null;
+  const cancela = () => { clearTimeout(t); el.classList.remove('enchendo'); };
+  el.addEventListener('pointerdown', () => { el.classList.add('enchendo'); buzz(); t = setTimeout(() => { el.classList.remove('enchendo'); buzz('longo'); fire(el); }, 800); });
+  el.addEventListener('pointerup', () => { if (el.classList.contains('enchendo')) { cancela(); toast('Segure para confirmar'); } });
+  el.addEventListener('pointerleave', cancela); el.addEventListener('pointercancel', cancela);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+function ligarBotao(el) {
+  if (el.hasAttribute('data-hold')) return ligarSegurar(el);
   if (el.hasAttribute('data-rep')) {
     let timer = null, iv = null, repeating = false, active = false;
     const stop = () => { clearTimeout(timer); clearInterval(iv); active = false; el.classList.remove('hold'); };
@@ -204,6 +297,47 @@ $$('[data-key],[data-combo],[data-click],[data-action]').forEach(el => {
     el.addEventListener('pointerleave', stop);
     el.addEventListener('contextmenu', e => e.preventDefault());
   } else el.addEventListener('click', () => fire(el));
+}
+// 17: faixa de volume nos paineis de video e musica
+$$('.vol').forEach(v => {
+  v.innerHTML = `<button class="b" data-key="voldown" data-rep aria-label="Volume menos">${svg('volume-1')}</button>
+    <button class="vol-barra" data-key="volmute" aria-label="Mudo"><i></i><b>volume</b></button>
+    <button class="b" data-key="volup" data-rep aria-label="Volume mais">${svg('volume-2')}</button>`;
+});
+$$('[data-key],[data-combo],[data-click],[data-action],[data-pw]').forEach(el => { if (!el.closest('#atalhos')) ligarBotao(el); });
+
+// 10: atalhos com busca e favoritos (fixados no painel do Mouse)
+const atalhos = $$('#atalhos .chip');
+atalhos.forEach(c => {
+  ligarBotao(c);
+  const st = document.createElement('button');
+  st.className = 'estrela'; st.type = 'button'; st.setAttribute('aria-label', 'Fixar no painel'); st.innerHTML = svg('star');
+  st.addEventListener('pointerdown', e => e.stopPropagation());
+  st.addEventListener('click', e => {
+    e.stopPropagation();
+    const id = c.dataset.id, i = S.favs.indexOf(id);
+    if (i >= 0) S.favs.splice(i, 1);
+    else { if (S.favs.length >= 3) { toast('Até 3 fixados: tire um antes'); buzz('aviso'); return; } S.favs.push(id); }
+    saveS(); buzz('ok'); desenharFavs();
+  });
+  c.append(st);
+});
+function desenharFavs() {
+  atalhos.forEach(c => c.querySelector('.estrela').classList.toggle('on', S.favs.includes(c.dataset.id)));
+  const row = $('#favRow'); row.replaceChildren();
+  for (const id of S.favs) {
+    const orig = atalhos.find(c => c.dataset.id === id); if (!orig) continue;
+    const b = document.createElement('button'); b.className = 'b';
+    for (const k of ['key', 'combo', 'click', 'action', 'rep', 'hold']) if (orig.dataset[k] != null) b.dataset[k] = orig.dataset[k];
+    b.innerHTML = orig.querySelector('.ic').outerHTML + `<span>${orig.childNodes[1]?.textContent?.trim() || ''}</span>`;
+    ligarBotao(b); row.append(b);
+  }
+  row.hidden = !row.children.length;
+}
+desenharFavs();
+$('#busca').addEventListener('input', e => {
+  const q = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  atalhos.forEach(c => { c.hidden = !!q && !c.textContent.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q); });
 });
 
 // ---------- touchpad ----------
@@ -249,19 +383,26 @@ const centroid = t => {
   let x = 0, y = 0; for (const p of t) { x += p.clientX; y += p.clientY; } return [x / t.length, y / t.length];
 };
 
-function onda(dedo) {
+// 4: a onda muda com o estado (sensor verde, arraste azul forte, direito roxo)
+function onda(dedo, tipo) {
   if (reduced) return;
   const r = surface.getBoundingClientRect(), o = document.createElement('i');
-  o.className = 'onda';
+  o.className = 'onda ' + (tipo || (air ? 'air' : dragHeld ? 'drag' : ''));
   o.style.left = `${dedo.clientX - r.left}px`; o.style.top = `${dedo.clientY - r.top}px`;
   o.addEventListener('animationend', () => o.remove());
   surface.appendChild(o);
 }
 
+// brilho que segue o dedo no trackpad
+const brilho = t => { const r = surface.getBoundingClientRect(); surface.style.setProperty('--gx', `${t.clientX - r.left}px`); surface.style.setProperty('--gy', `${t.clientY - r.top}px`); };
+surface.addEventListener('touchstart', e => { brilho(e.touches[0]); surface.classList.add('tocando'); }, { passive: true });
+surface.addEventListener('touchmove', e => brilho(e.touches[0]), { passive: true });
+surface.addEventListener('touchend', e => { if (!e.touches.length) surface.classList.remove('tocando'); }, { passive: true });
 surface.addEventListener('touchstart', e => {
   e.preventDefault();
   hint.classList.add('gone');
-  for (const dedo of e.changedTouches) onda(dedo);
+  pararInercia();
+  if (!air) for (const dedo of e.changedTouches) onda(dedo);
   const t = [...e.touches], now = performance.now(), [cx, cy] = centroid(t);
   if (!g) {
     g = { start: now, last: now, moved: 0, max: t.length, x: cx, y: cy, ox: cx, oy: cy, tapDrag: false };
@@ -276,21 +417,22 @@ surface.addEventListener('touchmove', e => {
   const [cx, cy] = centroid(t), dx = cx - g.x, dy = cy - g.y; g.x = cx; g.y = cy;
   g.moved += Math.hypot(dx, dy);
   if (t.length >= 3) g.sw = { dx: cx - g.ox, dy: cy - g.oy };
-  else if (t.length === 2) { accSX += dx * 3; accSY += dy * 4; }
-  else if (!air) { const [mx, my] = accel(dx, dy, dt); accX += mx; accY += my; }
+  else if (t.length === 2) { accSX += dx * 3; accSY += dy * 4; vel(g, dx * 3, dy * 4, dt, true); }
+  else if (!air) { const [mx, my] = accel(dx, dy, dt); accX += mx; accY += my; vel(g, mx, my, dt, false); rastro(t[0]); }
 }, { passive: false });
 
 function endTouch(e) {
   e.preventDefault();
   if (!g || e.touches.length > 0) return;
   const now = performance.now(), dur = now - g.start, isTap = g.moved < 10 && dur < 260;
+  if (!isTap && !g.tapDrag && g.max <= 2 && now - g.last < 60) soltarComInercia(g);
   if (g.tapDrag) setDrag(dragToggle);
   else if (g.max >= 3 && g.sw) {
     const { dx, dy } = g.sw;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) { send({ t: 'c', keys: dx < 0 ? ['ctrl', 'tab'] : ['ctrl', 'shift', 'tab'] }); buzz(); toast(dx < 0 ? 'Próxima aba' : 'Aba anterior'); }
     else if (dy < -60) { send({ t: 'c', keys: ['win', 'tab'] }); buzz(); }
   } else if (isTap) {
-    if (g.max === 2) { send({ t: 'b', b: 'r', a: 'c' }); buzz(); }
+    if (g.max === 2) { send({ t: 'b', b: 'r', a: 'c' }); buzz('direito'); const tt = e.changedTouches[0]; if (tt) onda(tt, 'dir'); }
     else if (g.max === 1) { send({ t: 'b', b: 'l', a: 'c' }); lastTapEnd = now; buzz(); }
   }
   g = null;
@@ -298,10 +440,41 @@ function endTouch(e) {
 surface.addEventListener('touchend', endTouch, { passive: false });
 surface.addEventListener('touchcancel', endTouch, { passive: false });
 
-let sy = null;
-scrollStrip.addEventListener('touchstart', e => { e.preventDefault(); sy = e.touches[0].clientY; scrollStrip.classList.add('act'); }, { passive: false });
-scrollStrip.addEventListener('touchmove', e => { e.preventDefault(); const y = e.touches[0].clientY; accSY += (y - sy) * 5; sy = y; }, { passive: false });
-scrollStrip.addEventListener('touchend', () => { sy = null; scrollStrip.classList.remove('act'); });
+// 12: inercia: um deslize rapido continua e freia sozinho (mouse e rolagem)
+let inerciaRaf = 0;
+function vel(st, x, y, dt, rolar) {
+  const k = Math.min(1, Math.max(dt, 1) / 16);
+  st.vx = (st.vx || 0) * (1 - k * 0.5) + x * k * 0.5; st.vy = (st.vy || 0) * (1 - k * 0.5) + y * k * 0.5; st.rolar = rolar;
+}
+function pararInercia() { cancelAnimationFrame(inerciaRaf); inerciaRaf = 0; }
+function soltarComInercia(st) {
+  if (!S.inercia || reduced || dragHeld) return;
+  let vx = st.vx || 0, vy = st.vy || 0;
+  if (Math.hypot(vx, vy) < (st.rolar ? 6 : 4)) return;
+  const atrito = st.rolar ? 0.93 : 0.88;
+  pararInercia();
+  const passo = () => {
+    vx *= atrito; vy *= atrito;
+    if (st.rolar) { accSX += vx; accSY += vy; } else { accX += vx; accY += vy; }
+    inerciaRaf = Math.hypot(vx, vy) > 0.5 ? requestAnimationFrame(passo) : 0;
+  };
+  inerciaRaf = requestAnimationFrame(passo);
+}
+// 13: rastro do dedo (um ponto a cada ~24 ms, some sozinho)
+let ultimoRastro = 0;
+function rastro(dedo) {
+  if (reduced) return;
+  const agora = performance.now(); if (agora - ultimoRastro < 24) return; ultimoRastro = agora;
+  const r = surface.getBoundingClientRect(), p = document.createElement('i');
+  p.className = 'rastro'; p.style.left = `${dedo.clientX - r.left}px`; p.style.top = `${dedo.clientY - r.top}px`;
+  p.addEventListener('animationend', () => p.remove());
+  surface.appendChild(p);
+}
+
+let sy = null, rol = null;
+scrollStrip.addEventListener('touchstart', e => { e.preventDefault(); pararInercia(); sy = e.touches[0].clientY; rol = { last: performance.now() }; scrollStrip.classList.add('act'); }, { passive: false });
+scrollStrip.addEventListener('touchmove', e => { e.preventDefault(); const y = e.touches[0].clientY, now = performance.now(), d = (y - sy) * 5; accSY += d; vel(rol, 0, d, now - rol.last, true); rol.last = now; sy = y; }, { passive: false });
+scrollStrip.addEventListener('touchend', () => { if (rol && performance.now() - rol.last < 60) soltarComInercia(rol); sy = null; rol = null; scrollStrip.classList.remove('act'); });
 
 // ---------- mouse por sensor (segure o dedo na área do mouse e gire o celular) ----------
 const airBtn = $('#airBtn'), isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
@@ -377,18 +550,32 @@ function diff(v) {
 }
 function syncLive() {
   const v = live.value;
-  if (v.includes('\n')) { diff(v.slice(0, v.indexOf('\n'))); send({ t: 'k', k: 'enter' }); live.value = prev = ''; return; }
+  if (v.includes('\n')) { diff(v.slice(0, v.indexOf('\n'))); send({ t: 'k', k: 'enter' }); guardarHist(prev); live.value = prev = ''; return; }
   diff(v);
-  if (!composing && v.length > 400) live.value = prev = '';
+  if (!composing && v.length > 400) { guardarHist(v); live.value = prev = ''; }
 }
 live.addEventListener('input', syncLive);
 live.addEventListener('compositionstart', () => composing = true);
 live.addEventListener('compositionend', () => { composing = false; syncLive(); });
 live.addEventListener('keydown', e => {
   if (e.key === 'Backspace' && live.value === '') send({ t: 'k', k: 'backspace' });
-  if (e.key === 'Enter') { e.preventDefault(); diff(live.value); send({ t: 'k', k: 'enter' }); live.value = prev = ''; }
+  if (e.key === 'Enter') { e.preventDefault(); diff(live.value); send({ t: 'k', k: 'enter' }); guardarHist(live.value); live.value = prev = ''; }
 });
-live.addEventListener('blur', () => { live.value = prev = ''; });
+// 2: o que foi para o PC fica visivel (ultimas 3 linhas) em vez de sumir ao sair do campo
+function guardarHist(txt) {
+  txt = txt.trim(); if (!txt) return;
+  const h = $('#hist'), sp = document.createElement('span'); sp.textContent = txt;
+  h.prepend(sp); while (h.children.length > 3) h.lastChild.remove();
+}
+live.addEventListener('blur', () => { guardarHist(live.value); live.value = prev = ''; });
+$('#pasteBtn').addEventListener('click', async () => {
+  ultimoBotao = $('#pasteBtn');
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t) return toast('A área de transferência do celular está vazia');
+    send({ t: 'txt', s: t.slice(0, 2000) }); guardarHist(t); buzz('ok'); toast('Colado no PC');
+  } catch { toast('O navegador não liberou a área de transferência'); buzz('aviso'); }
+});
 
 // ---------- voz ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

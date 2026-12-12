@@ -85,3 +85,53 @@ export async function instalar({ pastaSteam, appid, nome, biblioteca, fecharStea
   abrir('steam://open/downloads');
   return { ok: true, modo: 'baixando', biblioteca: alvo.caminho };
 }
+
+/** Andamento do download de um jogo pelo appmanifest: { estado, baixado, total, biblioteca, livre }. */
+export function progresso(pastaSteam, appid, deps = {}) {
+  const libs = (deps.bibliotecas ?? bibliotecas)(pastaSteam);
+  for (const b of libs) {
+    let txt;
+    try {
+      txt = fs.readFileSync(path.join(b.caminho, 'steamapps', `appmanifest_${appid}.acf`), 'utf8');
+    } catch {
+      continue;
+    }
+    const a = lerVdf(txt).AppState || {};
+    const flags = Number(a.StateFlags || 0);
+    const total = Number(a.BytesToDownload || 0);
+    const baixado = Number(a.BytesDownloaded || 0);
+    const pronto = (flags & 4) === 4 && !(flags & 1024) && !(flags & 2);
+    return { estado: pronto ? 'instalado' : total ? 'baixando' : 'na-fila', baixado, total, biblioteca: b.caminho, livre: b.livre, falta: total > b.livre + baixado };
+  }
+  return { estado: 'nenhum' };
+}
+
+/** Jogos instalados numa biblioteca (pelos appmanifest): [{ appid, nome, tamanho, pasta }], maiores primeiro. */
+export function jogosDaBiblioteca(caminho) {
+  const dir = path.join(caminho, 'steamapps');
+  let arqs = [];
+  try {
+    arqs = fs.readdirSync(dir).filter((n) => /^appmanifest_\d+\.acf$/i.test(n));
+  } catch {
+    return [];
+  }
+  const lista = [];
+  for (const n of arqs) {
+    try {
+      const a = lerVdf(fs.readFileSync(path.join(dir, n), 'utf8')).AppState || {};
+      const appid = Number(a.appid);
+      if (appid === 228980) continue; // Steamworks Common Redistributables: nao e jogo
+      lista.push({ appid, nome: a.name || `App ${appid}`, tamanho: Number(a.SizeOnDisk || 0), baixando: (Number(a.StateFlags || 0) & 1024) === 1024 });
+    } catch {
+      /* manifesto quebrado: ignora */
+    }
+  }
+  return lista.sort((x, y) => y.tamanho - x.tamanho);
+}
+
+/** Desinstalar pela propria Steam: ela mostra a confirmacao e apaga os arquivos do jeito certo. */
+export function desinstalar(appid, deps = {}) {
+  if (!Number.isInteger(appid) || appid <= 0) return { erro: 'Jogo inválido.' };
+  (deps.abrirUrl ?? abrirUrl)(`steam://uninstall/${appid}`);
+  return { ok: true };
+}

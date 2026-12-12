@@ -51,6 +51,7 @@ import { ChipsGelatina } from "./ui/ChipsGelatina";
 import { Dica } from "./ui/Dica";
 import { Folha } from "./ui/Folha";
 import { Icone } from "./ui/Icones";
+import { useLimpezaAutomatica } from "./paineis/limpeza/automatica";
 
 // O cracha usa three.js (~600 KB): so carrega quando a folha Sobre abre.
 const CrachaDaCentral = lazy(() => import("./efeitos/cracha/CrachaDaCentral").then((m) => ({ default: m.CrachaDaCentral })));
@@ -88,6 +89,7 @@ const TITULO_FOLHA: Record<FolhaAberta["kind"], string> = {
 };
 
 export default function App() {
+  useLimpezaAutomatica(); // Otimizador: limpeza automatica opcional (desligada ate o usuario ligar)
   // Avisos empilhados (fase 2): ate 3 visiveis, o mais novo embaixo; cada um some sozinho.
   const [avisos, setAvisos] = useState<{ id: number; text: string }[]>([]);
   const proximoAviso = useRef(0);

@@ -1,4 +1,4 @@
-// Buscador de Vagas — servidor (1.2.0). node server.js [--open]   (porta 47845 ou PORT)
+// Buscador de Vagas — servidor (1.4.0). node server.js [--open]   (porta 47845 ou PORT)
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ function abrir() {
   import('node:child_process').then(({ spawn }) => spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref());
 }
 
-const server = http.createServer(createApp({ root, port, log, armazem: createArmazem(path.join(root, 'dados')), encerrar: () => server.close(() => process.exit(0)) }));
+const server = http.createServer(createApp({ root, port, log, armazem: createArmazem(path.join(root, 'dados')), automatico: true, encerrar: () => server.close(() => process.exit(0)) }));
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
     log(`A porta ${port} já está em uso: o Radar de Vagas provavelmente já está aberto em ${url}`, 'warn');

@@ -1,6 +1,7 @@
-// Limpeza do PC (`Tee`): catalogo de 22 itens em grupos (Windows, Navegadores, Apps, Atualizacoes,
-// Lixeira), tamanho de cada um, itens de administrador (pela tarefa Central-Admin), confirmacao e o
-// total liberado com o disco antes/depois.
+// Limpeza do PC: catalogo de itens em grupos (Windows, Navegadores, Apps, Atualizacoes, Lixeira), tamanho de
+// cada um (medido em lotes e guardado: a proxima abertura mostra na hora e atualiza por tras), itens de
+// administrador (pela tarefa Central-Admin), confirmacao, o total liberado subindo ao vivo, a barra do disco
+// em tres partes (usado, da para liberar, livre) e a limpeza automatica opcional.
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chamar } from "../../api";
@@ -10,6 +11,8 @@ import { Abas } from "../../ui/Abas";
 import { Botao } from "../../ui/Botao";
 import { Contador } from "../../ui/Contador";
 import { Desenho, Icone } from "../../ui/Icones";
+import { Confirmar } from "../armazenamento/Confirmar";
+import { emLotes, EVENTO, gravarAuto, lerAuto, NUNCA_AUTOMATICO, type Automatica } from "./automatica";
 
 interface ItemCatalogo {
   id: string;
@@ -65,8 +68,26 @@ const ICONE_DO_ITEM: Record<string, string> = {
 };
 const emMbOuGb = (b: number) => (b >= 1024 ** 3 ? { v: +(b / 1024 ** 3).toFixed(1), u: "GB" } : { v: Math.round(b / 1024 ** 2), u: "MB" });
 const discoLivre = () => chamar<Disco>("disk_free");
+const CACHE = "otimizador-varredura";
+const LOTE = 5;
 
-/** Check desenhado (`wee`). */
+function lerCache(): { quando: number; varr: Record<string, Varredura> } | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE) || "null");
+    return c && typeof c.quando === "number" && c.varr ? c : null;
+  } catch {
+    return null;
+  }
+}
+export function haQuanto(ms: number) {
+  const min = Math.round(ms / 60_000);
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} dia(s)`;
+}
+
+/** Check desenhado. */
 function CheckDesenhado() {
   return (
     <svg className="draw-check" width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true" style={{ overflow: "visible" }}>
@@ -87,7 +108,7 @@ function CheckDesenhado() {
   );
 }
 
-/** Marca do canto do quadrado (`Eee`). */
+/** Marca do canto do quadrado. */
 function Marca({ on, children }: { on: boolean; children?: React.ReactNode }) {
   return (
     <motion.span className="cmark" animate={{ scale: on ? 1.1 : 1 }} transition={mola.snappy}>
@@ -102,14 +123,109 @@ function Marca({ on, children }: { on: boolean; children?: React.ReactNode }) {
   );
 }
 
-export function LimpezaDoPc({ hue }: { hue: number }) {
+/** Barra do disco em tres partes: usado, o que da para liberar (listrado) e livre. */
+function BarraDoDisco({ disco, liberavel, liberado }: { disco: Disco; liberavel: number; liberado: number }) {
+  const livre = Math.min(disco.total, disco.free + liberado);
+  const usado = Math.max(0, disco.total - livre);
+  const sai = Math.min(liberavel, usado);
+  const pct = (v: number) => `${(v / disco.total) * 100}%`;
+  return (
+    <div className="disk otz-disco">
+      <small>
+        Disco {disco.drive} · <b>{formatarBytes(livre)}</b> livres de {formatarBytes(disco.total)}
+        {sai > 0 && <span className="otz-libera"> · +{formatarBytes(sai)} se limpar</span>}
+      </small>
+      <div className="otz-disco-barra" role="img" aria-label={`${formatarBytes(usado)} usados, ${formatarBytes(sai)} podem ser liberados, ${formatarBytes(livre)} livres`}>
+        <motion.span className="usado" initial={false} animate={{ width: pct(usado - sai) }} transition={progresso} />
+        <motion.span className="liberavel" initial={false} animate={{ width: pct(sai) }} transition={progresso} />
+      </div>
+    </div>
+  );
+}
+
+/** Configuracao da limpeza automatica: liga, intervalo, quais itens (os marcados agora) e o historico. */
+function LimpezaAutomatica({ catalogo, marcados }: { catalogo: ItemCatalogo[]; marcados: Set<string> }) {
+  const [a, setA] = useState<Automatica>(lerAuto);
+  useEffect(() => {
+    const f = () => setA(lerAuto());
+    window.addEventListener(EVENTO, f);
+    return () => window.removeEventListener(EVENTO, f);
+  }, []);
+  const seguros = (ids: Iterable<string>) => [...ids].filter((id) => !NUNCA_AUTOMATICO.has(id) && !catalogo.find((i) => i.id === id)?.admin);
+  // ligar conta a partir de agora (ultima = agora): nada limpa de surpresa logo depois de ligar
+  const salvar = (n: Automatica) => {
+    gravarAuto(n);
+    setA(n);
+  };
+  const nomes = a.itens.map((id) => catalogo.find((i) => i.id === id)?.label ?? id);
+  const proxima = a.ultima ? a.ultima + a.dias * 86_400_000 : Date.now();
+  return (
+    <section className="otz-auto card" aria-label="Limpeza automática">
+      <div className="otz-auto-topo">
+        <div>
+          <b>Limpeza automática</b>
+          <p className="muted small">
+            {a.ativo
+              ? `${nomes.length} itens a cada ${a.dias} dias · próxima em ${new Date(proxima).toLocaleDateString("pt-BR")}`
+              : "Limpa sozinha os itens seguros enquanto a Central estiver aberta. Nunca a Lixeira nem itens de administrador."}
+          </p>
+        </div>
+        <button
+          className={`otz-chave${a.ativo ? " on" : ""}`}
+          role="switch"
+          aria-checked={a.ativo}
+          aria-label="Ligar a limpeza automática"
+          onClick={() => salvar({ ...a, ativo: !a.ativo, itens: a.itens.length ? a.itens : seguros(marcados), ultima: a.ativo ? a.ultima : Date.now() })}
+        >
+          <motion.i layout transition={mola.snappy} />
+        </button>
+      </div>
+      <AnimatePresence initial={false}>
+        {a.ativo && (
+          <motion.div className="otz-auto-corpo" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: EASE_PAGINA }}>
+            <div className="otz-auto-linha">
+              <span className="muted small">A cada</span>
+              <div className="otz-seg" role="radiogroup" aria-label="Intervalo">
+                {[1, 7, 14, 30].map((d) => (
+                  <button key={d} role="radio" aria-checked={a.dias === d} className={a.dias === d ? "on" : ""} onClick={() => salvar({ ...a, dias: d })}>
+                    {a.dias === d && <motion.span layoutId="otz-auto-pill" className="otz-seg-pill" transition={mola.snappy} />}
+                    <span>{d === 1 ? "dia" : `${d} dias`}</span>
+                  </button>
+                ))}
+              </div>
+              <Botao variant="secondary" size="sm" onClick={() => salvar({ ...a, itens: seguros(marcados) })} disabled={seguros(marcados).length === 0}>
+                Usar os {seguros(marcados).length} marcados
+              </Botao>
+            </div>
+            <p className="muted small">Itens: {nomes.length ? nomes.join(", ") : "nenhum (marque acima e toque em Usar os marcados)"}</p>
+            {a.historico.length > 0 && (
+              <ul className="otz-hist">
+                {a.historico.slice(0, 5).map((h) => (
+                  <li key={h.quando}>
+                    <span className="muted small">{new Date(h.quando).toLocaleDateString("pt-BR")}</span>
+                    <b>{formatarBytes(h.liberado)}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+export function LimpezaDoPc(_props: { hue: number }) {
+  const cache = useMemo(lerCache, []);
   const [catalogo, setCatalogo] = useState<ItemCatalogo[] | null>(null);
   const [souAdmin, setSouAdmin] = useState(false);
   const [tarefaAdmin, setTarefaAdmin] = useState(false);
   const temAdmin = souAdmin || tarefaAdmin;
-  const [varr, setVarr] = useState<Record<string, Varredura>>({});
+  const [varr, setVarr] = useState<Record<string, Varredura>>(cache?.varr ?? {});
+  const [medidoEm, setMedidoEm] = useState(cache?.quando ?? 0);
+  const [atualizando, setAtualizando] = useState(false);
   const [marcados, setMarcados] = useState(new Set<string>());
-  const [fase, setFase] = useState<"scanning" | "ready" | "confirm" | "cleaning" | "done">("scanning");
+  const [fase, setFase] = useState<"scanning" | "ready" | "confirm" | "cleaning" | "done">(cache ? "ready" : "scanning");
   const [grupo, setGrupo] = useState("Windows");
   const [limpos, setLimpos] = useState<Record<string, Limpo>>({});
   const [trabalhando, setTrabalhando] = useState<string | null>(null);
@@ -117,6 +233,7 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
   const [erro, setErro] = useState("");
   const [ativando, setAtivando] = useState(false);
   const vivo = useRef(true);
+  const mexeu = useRef(false); // o usuario mudou a selecao: a medicao de fundo nao a refaz
   useEffect(() => {
     vivo.current = true;
     return () => {
@@ -124,34 +241,46 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
     };
   }, []);
 
-  /** Mede todos os itens; com `porTarefa`, mede tambem os de administrador pela tarefa elevada. */
-  const varrer = useCallback(async (itens: ItemCatalogo[], podeAdmin: boolean, porTarefa = false) => {
-    setFase("scanning");
-    setVarr({});
-    setLimpos({});
-    setErro("");
-    const r: Record<string, Varredura> = {};
-    await Promise.all(
-      itens.map(async (i) => {
-        const v = await chamar<Varredura>("clean_scan_one", { id: i.id }).catch(() => ({ id: i.id, size: 0, files: 0, found: false }));
+  const padrao = useCallback(
+    (itens: ItemCatalogo[], r: Record<string, Varredura>, podeAdmin: boolean) => new Set(itens.filter((i) => i.default && r[i.id]?.size > 0 && (!i.admin || podeAdmin)).map((i) => i.id)),
+    [],
+  );
+
+  /** Mede todos os itens em lotes. `silencioso` mantem a tela (veio do cache) e so atualiza os numeros. */
+  const varrer = useCallback(
+    async (itens: ItemCatalogo[], podeAdmin: boolean, porTarefa = false, silencioso = false) => {
+      if (silencioso) setAtualizando(true);
+      else {
+        setFase("scanning");
+        setVarr({});
+        mexeu.current = false;
+      }
+      setLimpos({});
+      setErro("");
+      const r: Record<string, Varredura> = {};
+      await emLotes(itens, LOTE, async (i) => {
+        const v = await chamar<Varredura>("clean_scan_one", { id: i.id }).catch((e) => ({ id: i.id, size: 0, files: 0, found: false, erro: String(e) }));
         r[i.id] = v;
         if (vivo.current) setVarr((a) => ({ ...a, [i.id]: v }));
-      }),
-    );
-    if (porTarefa && vivo.current) {
-      const ids = itens.filter((i) => i.admin).map((i) => i.id);
-      const vs = await chamar<Varredura[]>("escanear_admin", { ids }).catch(() => []);
-      for (const v of vs)
-        if (!v.erro) {
+      });
+      if (porTarefa && vivo.current) {
+        const ids = itens.filter((i) => i.admin).map((i) => i.id);
+        const vs = await chamar<Varredura[]>("escanear_admin", { ids }).catch(() => [] as Varredura[]);
+        for (const v of vs) {
           r[v.id] = v;
           if (vivo.current) setVarr((a) => ({ ...a, [v.id]: v }));
         }
-    }
-    if (!vivo.current) return;
-    setMarcados(new Set(itens.filter((i) => i.default && r[i.id]?.size > 0 && (!i.admin || podeAdmin || tarefaAdmin)).map((i) => i.id)));
-    setFase("ready");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      }
+      if (!vivo.current) return;
+      const agora = Date.now();
+      localStorage.setItem(CACHE, JSON.stringify({ quando: agora, varr: r }));
+      setMedidoEm(agora);
+      setAtualizando(false);
+      if (!silencioso || !mexeu.current) setMarcados(padrao(itens, r, podeAdmin));
+      setFase((f) => (f === "scanning" || !silencioso ? "ready" : f));
+    },
+    [padrao],
+  );
 
   useEffect(() => {
     (async () => {
@@ -167,24 +296,29 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
         setSouAdmin(admin);
         setTarefaAdmin(tarefa);
         setDisco({ before: antes });
-        await varrer(cat, admin || tarefa, tarefa && !admin);
+        if (cache) setMarcados(padrao(cat, cache.varr, admin || tarefa));
+        await varrer(cat, admin || tarefa, tarefa && !admin, !!cache);
       } catch (e) {
         setErro(String(e));
       }
     })();
-  }, [varrer]);
+  }, [varrer, padrao, cache]);
 
   const grupos = useMemo(() => Array.from(new Set((catalogo ?? []).map((i) => i.group))), [catalogo]);
-  const tam = (id: string) => varr[id]?.size ?? 0;
+  // depois de limpar, o que sobrou (nao o que tinha antes)
+  const tam = (id: string) => Math.max(0, (varr[id]?.size ?? 0) - (limpos[id]?.freed ?? 0));
   const doGrupo = (g: string) => (catalogo ?? []).filter((i) => i.group === g).reduce((s, i) => s + tam(i.id), 0);
   const selecionados = (catalogo ?? []).filter((i) => marcados.has(i.id));
-  const total = selecionados.reduce((s, i) => s + tam(i.id), 0);
+  const total = selecionados.reduce((s, i) => s + (varr[i.id]?.size ?? 0), 0);
   const liberado = Object.values(limpos).reduce((s, l) => s + l.freed, 0);
   const adminTravados = (catalogo ?? []).filter((i) => i.admin && !temAdmin && tam(i.id) > 0).length;
   const adminBytes = (catalogo ?? []).filter((i) => i.admin && !temAdmin).reduce((s, i) => s + tam(i.id), 0);
+  const comLixeira = marcados.has("recycle");
+  const falhas = Object.values(limpos).filter((l) => l.erro);
 
   const alternar = (i: ItemCatalogo) => {
     if (fase !== "ready" || (i.admin && !temAdmin) || tam(i.id) === 0) return;
+    mexeu.current = true;
     setMarcados((m) => {
       const n = new Set(m);
       if (n.has(i.id)) n.delete(i.id);
@@ -195,22 +329,20 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
 
   async function limpar() {
     setFase("cleaning");
-    const antes = disco.before ?? (await discoLivre().catch(() => undefined));
+    const antes = (await discoLivre().catch(() => undefined)) ?? disco.before; // o disco de agora, nao o de quando abriu
+    setDisco({ before: antes });
     const pelaTarefa = selecionados.filter((i) => i.admin && !souAdmin);
     for (const i of selecionados.filter((x) => !(x.admin && !souAdmin))) {
       if (!vivo.current) return;
       setTrabalhando(i.id);
-      const l = await chamar<Limpo>("clean_run_one", { id: i.id }).catch(() => ({ id: i.id, freed: 0, files: 0, kept: 0 }));
+      const l = await chamar<Limpo>("clean_run_one", { id: i.id }).catch((e) => ({ id: i.id, freed: 0, files: 0, kept: 0, erro: String(e) }));
       setLimpos((a) => ({ ...a, [i.id]: l }));
     }
     if (pelaTarefa.length && vivo.current) {
       setTrabalhando(pelaTarefa[0].id);
       try {
         const ls = await chamar<Limpo[]>("limpar_admin", { ids: pelaTarefa.map((i) => i.id) });
-        for (const l of ls) {
-          if (l.erro) setErro(l.erro);
-          else setLimpos((a) => ({ ...a, [l.id]: l }));
-        }
+        for (const l of ls) setLimpos((a) => ({ ...a, [l.id]: l }));
       } catch (e) {
         setErro(String(e));
       }
@@ -219,6 +351,7 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
     const depois = await discoLivre().catch(() => undefined);
     setDisco({ before: antes, after: depois });
     setFase("done");
+    localStorage.removeItem(CACHE); // o que foi medido ja nao vale
   }
 
   async function ativarAdmin() {
@@ -238,33 +371,29 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
   if (erro && !catalogo) return <p className="err">{erro}</p>;
   const limpando = fase === "cleaning" || fase === "done";
   const numero = emMbOuGb(limpando ? liberado : total);
-  const pctUsado = disco.before && disco.before.total ? Math.round(((disco.before.total - (disco.after ?? disco.before).free) / disco.before.total) * 100) : null;
+  const discoAgora = disco.after ?? disco.before;
+  // durante a limpeza a barra anda com o liberado; no fim usa o numero real do disco
+  const liberadoNaBarra = disco.after ? 0 : limpando ? liberado : 0;
 
   return (
-    <div className="cleaner">
+    <div className="cleaner otz-limpeza">
       <div className="clean-top">
         <div className="big-num">
           {fase === "scanning" ? <span className="sk big" /> : fase === "done" ? <CheckDesenhado /> : null}
           {fase !== "scanning" && (
             <>
               <b>
-                <Contador key={`${limpando ? "livre" : "total"}-${numero.u}`} to={numero.v} duration={0.9} />
+                <Contador key={`${limpando ? "livre" : "total"}-${numero.u}`} to={numero.v} duration={limpando ? 0.5 : 0.9} />
               </b>
               <em>{numero.u}</em>
             </>
           )}
-          <span className="muted">{fase === "scanning" ? "Analisando o computador…" : limpando ? "liberados" : "podem ser liberados"}</span>
+          <span className="muted">{fase === "scanning" ? "Analisando o computador…" : fase === "cleaning" ? "liberados até agora" : fase === "done" ? "liberados" : "podem ser liberados"}</span>
+          {fase === "ready" && medidoEm > 0 && (
+            <span className={`otz-medido muted small${atualizando ? " on" : ""}`}>{atualizando ? "atualizando a medição…" : `medido ${haQuanto(Date.now() - medidoEm)}`}</span>
+          )}
         </div>
-        {disco.before && (
-          <div className="disk">
-            <small>
-              Disco {disco.before.drive} · {formatarBytes((disco.after ?? disco.before).free)} livres de {formatarBytes(disco.before.total)}
-            </small>
-            <div className="bar">
-              <motion.span initial={false} animate={{ scaleX: (pctUsado ?? 0) / 100 }} transition={progresso} style={{ background: `hsl(${hue} 85% 58%)` }} />
-            </div>
-          </div>
-        )}
+        {discoAgora && <BarraDoDisco disco={discoAgora} liberavel={fase === "ready" || fase === "confirm" ? total : 0} liberado={liberadoNaBarra} />}
       </div>
       {!temAdmin && adminTravados > 0 && fase !== "done" && (
         <motion.div className="admin-note" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE_PAGINA }}>
@@ -293,26 +422,29 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
               const travado = !!i.admin && !temAdmin;
               const on = marcados.has(i.id);
               const l = limpos[i.id];
+              const falhou = l?.erro || v?.erro;
               return (
                 <motion.button
                   key={i.id}
                   role="checkbox"
                   aria-checked={on}
                   aria-disabled={travado || undefined}
-                  className={`csq card card-elevated${on ? " on is-selected" : ""}${travado ? " locked" : ""}${trabalhando === i.id ? " working" : ""}`}
-                  title={travado ? "Precisa de administrador" : i.note}
+                  className={`csq card card-elevated${on ? " on is-selected" : ""}${travado ? " locked" : ""}${trabalhando === i.id ? " working" : ""}${falhou ? " otz-falhou" : ""}`}
+                  title={falhou ? `Não deu: ${falhou}` : travado ? "Precisa de administrador" : i.note}
                   onClick={() => alternar(i)}
                   initial={{ opacity: 0, y: 10 }}
-                  animate={l ? { opacity: 0.62, y: 0, scale: 0.94 } : { opacity: 1, y: 0, scale: 1 }}
+                  animate={l && !l.erro ? { opacity: 0.62, y: 0, scale: 0.94 } : { opacity: 1, y: 0, scale: 1 }}
                   transition={{ ...mola.entrance, delay: l ? 0 : atrasoEmCascata(k) }}
                   whileTap={travado ? undefined : { scale: 0.97, transition: mola.snappy }}
                 >
-                  <Marca on={on || !!l}>{travado ? Icone.shield : null}</Marca>
+                  <Marca on={(on || !!l) && !l?.erro}>{falhou ? Icone.warn : travado ? Icone.shield : null}</Marca>
                   <motion.span className="cico" animate={l && l.freed > 0 ? { scale: [1, 1.15, 0.6], rotate: [0, -8, 0] } : { scale: 1, rotate: 0 }} transition={{ duration: 0.45, ease: EASE_PAGINA }}>
                     <Desenho name={ICONE_DO_ITEM[i.id] ?? ICONE_DO_GRUPO[i.group] ?? "box"} size={28} />
                   </motion.span>
                   <strong>{i.label}</strong>
-                  <span className="csize">{l ? `−${formatarBytes(l.freed)}` : v ? (v.size > 0 ? formatarBytes(v.size) : v.found ? "já limpo" : "não encontrado") : <span className="sk line" />}</span>
+                  <span className="csize">
+                    {l?.erro ? "não deu para limpar" : l ? `−${formatarBytes(l.freed)}` : v?.erro ? "não deu para medir" : v ? (v.size > 0 ? formatarBytes(v.size) : v.found ? "já limpo" : "não encontrado") : <span className="sk line" />}
+                  </span>
                   {trabalhando === i.id && <span className="spinbar" />}
                 </motion.button>
               );
@@ -320,39 +452,48 @@ export function LimpezaDoPc({ hue }: { hue: number }) {
         </motion.div>
       </AnimatePresence>
       {erro && <p className="err">{erro}</p>}
+      {fase === "done" && falhas.length > 0 && (
+        <p className="err">
+          {falhas.length} {falhas.length === 1 ? "item não foi limpo" : "itens não foram limpos"} (passe o mouse no item para ver o motivo).
+        </p>
+      )}
       <div className="clean-actions">
-        <AnimatePresence mode="wait" initial={false}>
-          {fase === "confirm" ? (
-            <motion.div key="c" className="confirm" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE_PAGINA } }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
-              <p>
-                <b>Tem certeza?</b> Serão apagados {selecionados.length} {selecionados.length === 1 ? "item" : "itens"} (≈ {formatarBytes(total)}). Arquivos em uso ficam. A Lixeira, se marcada, não volta.
-              </p>
-              <div className="row end">
-                <Botao variant="secondary" onClick={() => setFase("ready")}>
-                  Voltar
-                </Botao>
-                <Botao variant="danger" onClick={limpar}>
-                  {Icone.trashSm}Sim, limpar
-                </Botao>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div key="a" className="bx-dock" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.25 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-              <span className={`dest${fase === "cleaning" || fase === "scanning" ? " on" : ""}`} role="status" aria-live="polite">
-                <i className="dot" />
-                {fase === "cleaning" ? "Limpando…" : fase === "done" ? `${Object.values(limpos).reduce((s, l) => s + l.files, 0)} arquivos removidos` : `${selecionados.length} selecionados`}</span>
-              <Botao variant="secondary" disabled={!catalogo || fase === "scanning" || fase === "cleaning"} onClick={() => catalogo && varrer(catalogo, temAdmin, tarefaAdmin && !souAdmin)}>
-                {fase === "done" ? "Analisar de novo" : "Reanalisar"}
-              </Botao>
-              {fase !== "done" && (
-                <Botao variant="danger" disabled={fase !== "ready" || selecionados.length === 0} onClick={() => setFase("confirm")}>
-                  Limpar {formatarBytes(total)}
-                </Botao>
-              )}
-            </motion.div>
+        <motion.div className="bx-dock" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.25 } }}>
+          <span className={`dest${fase === "cleaning" || fase === "scanning" || atualizando ? " on" : ""}`} role="status" aria-live="polite">
+            <i className="dot" />
+            {fase === "cleaning"
+              ? "Limpando…"
+              : fase === "done"
+                ? `${Object.values(limpos).reduce((s, l) => s + l.files, 0).toLocaleString("pt-BR")} arquivos removidos`
+                : `${selecionados.length} selecionados`}
+          </span>
+          <Botao variant="secondary" disabled={!catalogo || fase === "scanning" || fase === "cleaning" || atualizando} onClick={() => catalogo && varrer(catalogo, temAdmin, tarefaAdmin && !souAdmin)}>
+            {fase === "done" ? "Analisar de novo" : "Reanalisar"}
+          </Botao>
+          {fase !== "done" && (
+            <Botao variant="danger" disabled={fase !== "ready" || selecionados.length === 0} onClick={() => setFase("confirm")}>
+              Limpar {formatarBytes(total)}
+            </Botao>
           )}
-        </AnimatePresence>
+        </motion.div>
       </div>
+      {catalogo && <LimpezaAutomatica catalogo={catalogo} marcados={marcados} />}
+      <Confirmar
+        aberto={fase === "confirm"}
+        titulo="Limpar agora?"
+        confirmar={
+          <>
+            {Icone.trashSm}Sim, limpar
+          </>
+        }
+        onCancelar={() => setFase("ready")}
+        onConfirmar={limpar}
+      >
+        <p className="muted small">
+          Serão apagados {selecionados.length} {selecionados.length === 1 ? "item" : "itens"} (≈ {formatarBytes(total)}). Arquivos em uso ficam.
+          {comLixeira && <b className="otz-alerta"> A Lixeira está marcada: o que estiver nela não volta.</b>}
+        </p>
+      </Confirmar>
     </div>
   );
 }

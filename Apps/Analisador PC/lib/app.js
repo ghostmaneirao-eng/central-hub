@@ -91,6 +91,8 @@ export function createArmazem(pasta, catalogoBase) {
     salvarCatalogo: (c) => gravar('catalogo.json', c),
     testes: () => ler('testes.json', null),
     salvarTestes: (t) => gravar('testes.json', t),
+    historicoTestes: () => ler('testes-historico.json', []),
+    salvarHistoricoTestes: (h) => gravar('testes-historico.json', h.slice(-10)),
     pastaModelos: path.join(pasta, 'modelos'),
   };
 }
@@ -107,7 +109,7 @@ export function limparPerfil(atual, corpo) {
   return p;
 }
 
-export function createApp({ root, port, armazem, sensores, inventario, testes, log = () => {}, encerrar = () => {}, fetchImpl = fetch }) {
+export function createApp({ root, port, armazem, sensores, inventario, testes, processos = null, log = () => {}, encerrar = () => {}, fetchImpl = fetch }) {
   const pub = path.join(root, 'public');
   let pc = null;
   let erroPc = null;
@@ -139,7 +141,7 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, l
     const catalogo = armazem.catalogo();
     const analise = pc ? analisar({ pc, medidas: sensores.resumo(), testes: resultadosTestes, perfil, catalogo }) : null;
     return {
-      pc, erroPc, lendo: Boolean(lendo), perfil, analise, testes: resultadosTestes, testando, atualizandoPrecos,
+      pc, erroPc, lendo: Boolean(lendo), perfil, analise, testes: resultadosTestes, testesAnterior: (armazem.historicoTestes?.() || []).at(-1) || null, testando, atualizandoPrecos,
       catalogo: { ...catalogo, itens: catalogo.itens.map((i) => ({ ...i, buscar: linksDeBusca(i.busca || i.nome) })) },
     };
   }
@@ -157,6 +159,8 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, l
           log(`Teste do disco ${v.letra}: ${e.message}`, 'warn');
         }
       }
+      // a rodada anterior vai para o historico: a pagina mostra o antes e depois
+      if (resultadosTestes) armazem.salvarHistoricoTestes?.([...(armazem.historicoTestes?.() || []), resultadosTestes]);
       resultadosTestes = { cpu, ram, discos, quando: Date.now() };
       armazem.salvarTestes?.(resultadosTestes);
     } finally {
@@ -171,6 +175,10 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, l
     if ((rota === '/api/estado' || rota === '/api/ao-vivo') && req.method === 'GET') sensores.usar?.();
     if (rota === '/api/estado' && req.method === 'GET') return json(res, 200, estado());
     if (rota === '/api/ao-vivo' && req.method === 'GET') return json(res, 200, { pontos: sensores.pontos() });
+    if (rota === '/api/processos' && req.method === 'GET') {
+      if (!processos) return json(res, 503, { erro: 'Leitura de programas indisponível.' });
+      return json(res, 200, await processos.topo());
+    }
     if (rota === '/api/reler' && post) {
       await lerPc();
       return json(res, 200, estado());

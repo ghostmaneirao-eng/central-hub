@@ -12,6 +12,8 @@
 //                         ended{reason} signal{data} relaycfg error{code,msg} pong  + binario da rota alternativa
 import { codigoEscolhidoValido, confereSenha, formatar, hashSenha, normalizar, novoCodigo, token } from './codes.js';
 
+export const REACOES = ['👏', '😂', '😮', '❤️', '🔥', '👍'];
+
 export const LIMITES = Object.freeze({
   entradasPorMinuto: 30, // por IP
   msgsPor10s: 400, // por conexao (binario do anfitriao nao conta)
@@ -394,6 +396,12 @@ export function createSignaling({
       case 'stats':
         v.stats = limparStats(m.stats ?? m);
         return enviar(sala.host, { t: 'viewer-stats', id: v.id, stats: v.stats });
+      case 'react': {
+        // reacao de quem assiste: so os emojis da lista, no maximo 1 a cada 700 ms por pessoa
+        if (!REACOES.includes(m.e) || now() - (v.ultimaReacao || 0) < 700) return;
+        v.ultimaReacao = now();
+        return enviar(sala.host, { t: 'reaction', id: v.id, name: v.name, e: m.e });
+      }
       case 'relay-key': // o decodificador do espectador se perdeu: pede um quadro-chave (no maximo 1 a cada 2 s)
         if (v.relay && now() - (sala.ultimaChave || 0) > 2000) {
           sala.ultimaChave = now();

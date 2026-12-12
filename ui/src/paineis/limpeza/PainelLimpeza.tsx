@@ -1,43 +1,37 @@
-// Painel nativo do app Limpeza PC (`V4`): abas "Analise do disco" (Disco | Programas) e "Limpeza".
+// Painel nativo do Otimizador: uma barra so com Limpeza (abre nela: da resultado na hora), Disco e Programas.
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import { EASE_PAGINA } from "../../lib/movimento";
 import { Abas } from "../../ui/Abas";
 import { AnaliseDoDisco } from "../armazenamento/AnaliseDoDisco";
 import { ProgramasInstalados } from "../armazenamento/ProgramasInstalados";
 import { LimpezaDoPc } from "./LimpezaDoPc";
-
-/** Armazenamento (`bee`): Disco ou Programas. */
-function Armazenamento() {
-  const [vista, setVista] = useState("disco");
-  return (
-    <div className="arm-wrap">
-      <Abas
-        id="arm-vista"
-        value={vista}
-        onChange={setVista}
-        items={[
-          { key: "disco", label: "Disco" },
-          { key: "programas", label: "Programas" },
-        ]}
-      />
-      {vista === "disco" ? <AnaliseDoDisco /> : <ProgramasInstalados />}
-    </div>
-  );
-}
+import "./otimizador.css";
 
 export function PainelLimpeza({ hue }: { hue: number }) {
-  const [aba, setAba] = useState("armazenamento");
+  const [aba, setAba] = useState("limpar");
   return (
-    <div className="cleaner-wrap">
+    <div className="cleaner-wrap otz">
       <Abas
         id="clean-aba"
         value={aba}
         onChange={setAba}
         items={[
-          { key: "armazenamento", label: "Análise do disco" },
           { key: "limpar", label: "Limpeza" },
+          { key: "disco", label: "Disco" },
+          { key: "programas", label: "Programas" },
         ]}
       />
-      {aba === "limpar" ? <LimpezaDoPc hue={hue} /> : <Armazenamento />}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={aba}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: EASE_PAGINA } }}
+          exit={{ opacity: 0, transition: { duration: 0.12 } }}
+        >
+          {aba === "limpar" ? <LimpezaDoPc hue={hue} /> : aba === "disco" ? <AnaliseDoDisco /> : <ProgramasInstalados />}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

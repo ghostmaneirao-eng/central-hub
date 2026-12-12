@@ -240,3 +240,68 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .ssd-barra i { display: block; height: 100%; width: calc(var(--v) * 1%); border-radius: inherit; background: var(--azul); }
 .confirmar { display: grid; gap: var(--s2); }
 @media (max-width: 900px) { .roleta-grade.com-filtros { grid-template-columns: 1fr; } }
+
+/* movimento do giro: desfoque pela velocidade e estalo da mira */
+.rolo-fita { filter: blur(var(--blur, 0px)); }
+.rolo-fita { --blur: 0px; }
+.capa img { transition: none; }
+.rolo-mira.estalo { animation: estalo 140ms ease-out; }
+@keyframes estalo { 0% { transform: scaleY(1); } 35% { transform: scaleY(0.92) translateY(3px); filter: brightness(1.6); } 100% { transform: none; } }
+
+/* resultado em cascata: capa, titulo, dados, botoes; o instalador sobe por ultimo */
+.sorteado > img { animation: surgirCapa 520ms var(--ease-out) backwards; }
+.sorteado-texto > * { animation: subir 420ms var(--ease-out) backwards; }
+.sorteado-texto > :nth-child(1) { animation-delay: 80ms; }
+.sorteado-texto > :nth-child(2) { animation-delay: 140ms; }
+.sorteado-texto > :nth-child(3) { animation-delay: 200ms; }
+.sorteado-texto > :nth-child(4) { animation-delay: 260ms; }
+.instalador { animation-delay: 360ms; }
+@keyframes surgirCapa { from { opacity: 0; transform: scale(0.9) rotate(-2deg); } to { opacity: 1; transform: none; } }
+
+.favorito svg { width: 16px; height: 16px; transition: transform 300ms cubic-bezier(0.34, 1.8, 0.5, 1); }
+.favorito.ligado { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.favorito.ligado svg { fill: currentColor; transform: scale(1.15); }
+
+/* progresso do download */
+.progresso { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; }
+.progresso i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--azul), var(--azul-claro, var(--azul))); transform-origin: left; transform: scaleX(calc(var(--v) / 100)); transition: transform 1.8s linear; }
+.instalador.pronto { border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); animation: subir 420ms var(--ease-out); }
+
+/* historico */
+.historico { display: grid; gap: var(--s2); }
+.historico h3 { margin: 0; }
+.hist-lista { display: flex; gap: var(--s2); overflow-x: auto; padding-bottom: var(--s1); scrollbar-width: thin; }
+.hist-item { position: relative; flex: none; width: 120px; aspect-ratio: 460 / 215; padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--surface2); color: var(--fg); cursor: pointer; display: grid; place-items: center; animation: subir 360ms var(--ease-out) backwards; animation-delay: calc(var(--i) * 40ms); transition: transform 200ms var(--ease-out), border-color 200ms ease; }
+.hist-item img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hist-item .capa-nome { font-size: 10px; padding: 0 var(--s1); }
+@media (hover: hover) { .hist-item:hover { transform: translateY(-2px); border-color: var(--azul); } }
+
+/* excluidos */
+.excluidos summary { cursor: pointer; font-size: 13px; color: var(--mut); }
+.excluidos ul { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; gap: var(--s1); max-height: 200px; overflow: auto; }
+.excluidos li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); font-size: 13px; }
+.excluidos li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.botao.peq { min-height: 28px; padding: 0 var(--s3); font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sorteado > img, .sorteado-texto > *, .hist-item, .rolo-mira.estalo, .instalador { animation: none; }
+}
+
+/* jogos do SSD escolhido: cascata de cima para baixo */
+.ssd-jogos { display: grid; gap: var(--s2); }
+.ssd-jogos-topo { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
+.ssd-jogos h4 { margin: 0; font-size: 13px; font-weight: 600; }
+.ssd-jogos ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); max-height: 340px; overflow: auto; scrollbar-width: thin; }
+.ssd-jogo { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: var(--s3); padding: var(--s2); border-radius: 10px; background: color-mix(in srgb, var(--fg) 4%, transparent); border: 1px solid transparent; animation: descer 420ms var(--ease-out) backwards; animation-delay: calc(var(--i) * 45ms); transition: border-color 200ms ease, background-color 200ms ease; }
+@keyframes descer { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+.ssd-jogo.confirmando { border-color: color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 8%, transparent); }
+.ssd-jogo.saindo { animation: sair 360ms var(--ease-out) forwards; }
+@keyframes sair { to { opacity: 0; transform: translateX(16px); height: 0; padding-block: 0; margin: 0; } }
+.mini-capa { position: relative; width: 72px; aspect-ratio: 460 / 215; border-radius: 6px; overflow: hidden; background: var(--surface2); }
+.mini-capa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ssd-jogo-txt { display: grid; min-width: 0; }
+.ssd-jogo-txt b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.linha-acoes { display: flex; align-items: center; gap: var(--s2); }
+.botao.perigo { color: var(--red); }
+.botao.perigo.cheio { background: var(--red); color: #fff; border-color: var(--red); }
+@media (prefers-reduced-motion: reduce) { .ssd-jogo, .ssd-jogo.saindo { animation: none; } }

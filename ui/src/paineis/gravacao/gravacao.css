@@ -1,0 +1,83 @@
+/* Gravador de Chamadas: status compacto, gravacao em destaque, mapa de faixas, pessoas e ducking.
+   Grade de 4 px; movimento so em transform/opacity (as alturas animam pelo motion). */
+
+.grav { display: grid; gap: var(--space-3, 12px); }
+.grav .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- topo: luzes de status ---------- */
+.grav-topo { overflow: hidden; }
+.grav-topo.compacto { padding-block: 12px; }
+.grav-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grav-topo:not(.compacto) .grav-status { margin-bottom: 12px; }
+.grav-luz { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--field, var(--surface2)); color: var(--mut); font-size: 13px; font-weight: 500; transition: color 200ms ease; }
+.grav-luz i { width: 8px; height: 8px; border-radius: 50%; background: var(--mut); opacity: 0.5; transition: background-color 240ms ease, opacity 240ms ease, box-shadow 240ms ease; }
+.grav-luz.ok { color: var(--fg); }
+.grav-luz.ok i { background: var(--ok); opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent); }
+.grav-linha-opt { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mut); margin: 4px 0 8px; cursor: pointer; }
+.grav-linha-opt input { accent-color: var(--acc); }
+
+/* ---------- gravacao ---------- */
+.grav-rec-linha { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.grav-relogio { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 12px; align-items: center; }
+.grav-ponto { grid-row: span 2; width: 14px; height: 14px; border-radius: 50%; background: var(--mut); opacity: 0.35; transition: background-color 240ms ease, opacity 240ms ease; }
+.grav-tempo { font-size: 40px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.grav-rotulo { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mut); }
+.grav-rec[data-estado='gravando'] .grav-ponto { background: var(--red); opacity: 1; animation: grav-pulso 1.4s ease-in-out infinite; }
+.grav-rec[data-estado='gravando'] .grav-rotulo { color: var(--red); }
+.grav-rec[data-estado='pausada'] .grav-ponto { background: var(--warn, #f0b429); opacity: 1; }
+.grav-rec[data-estado='pausada'] .grav-rotulo { color: var(--warn, #f0b429); }
+.grav-rec[data-estado='pausada'] .grav-tempo { opacity: 0.7; }
+@keyframes grav-pulso {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 45%, transparent); }
+  50% { transform: scale(0.85); box-shadow: 0 0 0 8px color-mix(in srgb, var(--red) 0%, transparent); }
+}
+.grav-botoes { display: flex; gap: 8px; }
+.grav-botoes .btn svg { margin-right: 4px; }
+.grav-ultima { overflow: hidden; }
+.grav-ultima-corpo { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 12px 16px; border-radius: 12px; background: var(--field, var(--surface2)); }
+.grav-ultima-corpo .grow { display: grid; gap: 2px; min-width: 0; }
+
+/* ---------- mapa das faixas ---------- */
+.grav-mapa { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.grav-vaga { display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--line-2, var(--line)); min-width: 0; }
+.grav-vaga small { font-size: 11px; color: var(--mut); text-transform: uppercase; letter-spacing: 0.04em; }
+.grav-vaga b { font-size: 13px; font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grav-vaga.ocupada { border-style: solid; border-color: color-mix(in srgb, var(--acc) 45%, transparent); background: color-mix(in srgb, var(--acc) 8%, transparent); }
+.grav-vaga.ocupada b { color: var(--fg); }
+.grav-vaga.reservada { opacity: 0.6; }
+
+/* ---------- pessoas ---------- */
+.grav-list { display: grid; gap: 8px; }
+.grav-pessoa { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; background: var(--field, var(--surface2)); border: 1px solid transparent; transition: border-color 200ms ease, box-shadow 200ms ease; }
+.grav-pessoa.falando { border-color: color-mix(in srgb, var(--ok) 45%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 10%, transparent); }
+.grav-pessoa.alerta { border-color: color-mix(in srgb, var(--red) 55%, transparent); }
+.grav-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: color-mix(in srgb, var(--acc) 18%, transparent); color: var(--fg); transition: transform 200ms ease; }
+.grav-pessoa.falando .grav-avatar { transform: scale(1.06); }
+.grav-pessoa-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.grav-pessoa-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grav-pessoa-txt small { color: var(--mut); font-size: 12px; }
+.grav-pessoa .grav-vu { width: min(160px, 100%); margin-top: 4px; }
+.grav-pessoa .grav-vu i { transition: none; } /* o requestAnimationFrame ja suaviza */
+.grav-pessoa input[type='range'] { width: 160px; accent-color: var(--acc); }
+.grav-pessoa.mudo .grav-pessoa-txt, .grav-pessoa.mudo input { opacity: 0.5; }
+.grav-db { width: 64px; text-align: right; font-size: 12.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+
+/* ---------- chave liga/desliga ---------- */
+.grav-chave { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--mut); }
+.grav-chave input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.grav-chave-trilho { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--line-2, var(--line)); transition: background-color 200ms ease; }
+.grav-chave-trilho i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0005; transition: transform 260ms cubic-bezier(0.34, 1.5, 0.5, 1); }
+.grav-chave.on { color: var(--fg); }
+.grav-chave.on .grav-chave-trilho { background: var(--acc); }
+.grav-chave.on .grav-chave-trilho i { transform: translateX(16px); }
+.grav-chave input:focus-visible + .grav-chave-trilho { outline: 2px solid var(--acc); outline-offset: 2px; }
+.grav-duck-sl { overflow: hidden; }
+
+@media (max-width: 640px) {
+  .grav-pessoa { flex-wrap: wrap; }
+  .grav-pessoa input[type='range'] { flex: 1; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grav-rec[data-estado='gravando'] .grav-ponto { animation: none; }
+  .grav-chave-trilho i, .grav-avatar { transition: none; }
+}

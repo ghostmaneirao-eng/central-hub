@@ -78,7 +78,11 @@ export async function atualizarCatalogo(catalogo, { fetchImpl = fetch, hoje = ne
         ofertas.push(o);
       }
     }
-    itens.push({ ...item, ofertas });
+    // guarda o gasto medio de cada atualizacao (ate 12) para a pagina mostrar se baixou ou subiu
+    const antes = resumoDoItem(item).medio;
+    const depois = resumoDoItem({ ofertas }).medio;
+    const historico = [...(item.historico || []).filter((h) => h.data !== hoje), ...(depois != null ? [{ data: hoje, medio: depois }] : [])].slice(-12);
+    itens.push({ ...item, ofertas, anterior: antes, historico });
   }
   return { catalogo: { ...catalogo, itens, atualizado: hoje }, lidas, falhas };
 }

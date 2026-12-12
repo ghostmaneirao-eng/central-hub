@@ -1,51 +1,11 @@
-// Gerenciador Steam — a roleta da biblioteca. Estado vem de /api/estado.
-const $ = (id) => document.getElementById(id);
+// Biblioteca Steam: a roleta da biblioteca. Estado vem de /api/estado.
+import { instalador } from './instalador.js';
+import { $, api, aviso, capa, el, horas, icone, imgCapa, reduzir } from './util.js';
+
 let E = null;
 let ultimoFoco = null;
 let sorteio = null;
 let girando = false;
-const reduzir = matchMedia('(prefers-reduced-motion: reduce)');
-
-function el(tag, attrs = {}, ...filhos) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
-    else if (k === 'html') n.innerHTML = v; // so com SVG fixo deste arquivo
-    else n.setAttribute(k, v === true ? '' : v);
-  }
-  for (const f of filhos.flat()) if (f != null && f !== false) n.append(f.nodeType ? f : String(f));
-  return n;
-}
-
-const capa = (appid) => `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/header.jpg`;
-const img = (src, attrs = {}) => el('img', { src, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove(), ...attrs });
-const horas = (min) => (!min ? 'nunca jogado' : min < 60 ? `${min} min` : `${(min / 60).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`);
-
-const SVG = {
-  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
-  fechar: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  filtro: '<svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
-  baixar: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
-  jogar: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
-  dado: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2"/><circle cx="16" cy="16" r="1.2"/><circle cx="12" cy="12" r="1.2"/></svg>',
-};
-const icone = (n) => el('span', { 'aria-hidden': 'true', html: SVG[n] });
-
-async function api(rota, corpo) {
-  const r = await fetch(rota, corpo === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GS': '1' }, body: JSON.stringify(corpo) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
-  return j;
-}
-
-function aviso(msg) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.remove('hidden');
-  clearTimeout(aviso.t);
-  aviso.t = setTimeout(() => t.classList.add('hidden'), 4800);
-}
 
 function estadoDock(msg, ativo = false) {
   $('estado').textContent = msg;
@@ -70,6 +30,8 @@ function fecharFolha() {
 }
 
 /* ---------- roleta ---------- */
+const jogoPorId = (id) => E.biblioteca.jogos.find((j) => j.appid === id);
+
 function avisos() {
   const b = E.biblioteca;
   const fam = b.familia;
@@ -93,16 +55,28 @@ async function salvarFiltro(filtro) {
   desenhar();
 }
 const excluir = (appid) => salvarFiltro({ ...E.roleta.filtro, excluir: [...E.roleta.filtro.excluir, appid] });
+const devolver = (appid) => salvarFiltro({ ...E.roleta.filtro, excluir: E.roleta.filtro.excluir.filter((x) => x !== appid) });
+const ehFavorito = (appid) => E.roleta.filtro.favoritos.includes(appid);
+const favoritar = (appid) => {
+  const f = E.roleta.filtro;
+  return salvarFiltro({ ...f, favoritos: ehFavorito(appid) ? f.favoritos.filter((x) => x !== appid) : [...f.favoritos, appid] });
+};
 
+/** Mesmas regras de lib/biblioteca.js#filtrar: a contagem bate com o que o sorteio usa. */
 function quantosEntram() {
   const f = E.roleta.filtro;
   const fora = new Set(f.excluir);
+  const fav = new Set(f.favoritos);
+  const agora = Date.now() / 1000;
   return E.biblioteca.jogos.filter(
     (j) =>
       !fora.has(j.appid) &&
       (f.origem === 'todos' || j.origem === f.origem) &&
       (f.instalado === 'tanto' || j.instalado === (f.instalado === 'sim')) &&
-      (f.jogado === 'tanto' || j.minutos > 0 === (f.jogado === 'jogado')),
+      (f.jogado === 'tanto' || j.minutos > 0 === (f.jogado === 'jogado')) &&
+      (f.tempo !== 'pouco' || (j.minutos > 0 && j.minutos < 120)) &&
+      (f.tempo !== 'parado' || (j.ultimo > 0 && agora - j.ultimo > 182 * 24 * 3600)) &&
+      (!f.soFavoritos || fav.has(j.appid)),
   ).length;
 }
 
@@ -116,45 +90,77 @@ function boasVindas() {
   );
 }
 
-function vistaRoleta() {
-  const v = $('v-roleta');
-  if (!E.biblioteca.jogos.length) return v.replaceChildren(boasVindas());
+/* historico: os ultimos 10 sorteios, so neste navegador */
+const HIST = 'gs-historico';
+const historico = () => { try { return JSON.parse(localStorage.getItem(HIST)) || []; } catch { return []; } };
+function lembrar(jogo) {
+  const h = [jogo.appid, ...historico().filter((x) => x !== jogo.appid)].slice(0, 10);
+  localStorage.setItem(HIST, JSON.stringify(h));
+}
+function faixaHistorico() {
+  const h = historico().map(jogoPorId).filter(Boolean);
+  if (!h.length) return null;
+  return el('section', { class: 'historico', 'aria-label': 'Últimos sorteios' },
+    el('h3', {}, 'Últimos sorteios'),
+    el('div', { class: 'hist-lista' }, h.map((j, i) => el('button', { class: 'hist-item', type: 'button', title: j.nome, style: `--i:${i}`, onclick: () => { sorteio = { jogo: j, candidatos: quantosEntram() }; vistaRoleta(); } },
+      el('span', { class: 'capa-nome' }, j.nome), imgCapa(j.appid)))));
+}
+
+function filtros() {
   const f = E.roleta.filtro;
   const muda = (campo, valor) => salvarFiltro({ ...E.roleta.filtro, [campo]: valor });
   const grupo = (titulo, campo, opcoes) => el('fieldset', {}, el('legend', {}, titulo), el('div', { class: 'pilulas' }, opcoes.map(([k, t]) => el('button', { class: 'pilula', type: 'button', 'aria-pressed': String(f[campo] === k), onclick: () => muda(campo, k) }, t))));
-  const filtro = el(
+  const fora = f.excluir.map(jogoPorId).filter(Boolean);
+  return el(
     'aside',
     { class: 'cartao fosco filtro gaveta', id: 'gaveta', 'aria-label': 'Filtros' },
     el('div', { class: 'gaveta-topo' }, el('h2', {}, 'O que pode sair'), el('button', { class: 'botao icone', type: 'button', 'aria-label': 'Esconder filtros', onclick: () => alternarFiltros(false) }, icone('fechar'))),
     grupo('De quem', 'origem', [['todos', 'Todos'], ['meu', 'Meus'], ['familia', 'Família']]),
     grupo('Instalado', 'instalado', [['tanto', 'Tanto faz'], ['sim', 'Só instalados'], ['nao', 'Não instalados']]),
     grupo('Já jogou', 'jogado', [['tanto', 'Tanto faz'], ['nunca', 'Nunca joguei'], ['jogado', 'Já joguei']]),
+    grupo('Tempo', 'tempo', [['tanto', 'Tanto faz'], ['pouco', 'Menos de 2 h'], ['parado', 'Parado há 6 meses']]),
+    grupo('Sorteio', 'peso', [['igual', 'Chance igual'], ['esquecidos', 'Favorecer esquecidos']]),
+    el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: f.soFavoritos, onchange: (e) => muda('soFavoritos', e.target.checked) }), `Só favoritos (${f.favoritos.length})`),
     el('p', { class: 'mut small' }, `${quantosEntram()} de ${E.biblioteca.jogos.length} jogos na roleta.`),
-    f.excluir.length ? el('p', { class: 'mut small' }, `${f.excluir.length} jogo(s) tirado(s) por você. `, el('button', { class: 'botao', type: 'button', onclick: () => muda('excluir', []) }, 'Devolver todos')) : null,
+    el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: somLigado, onchange: (e) => { somLigado = e.target.checked; localStorage.setItem('gs-som', somLigado ? '1' : '0'); } }), 'Som de estalo ao girar'),
+    fora.length
+      ? el('details', { class: 'excluidos' }, el('summary', {}, `${fora.length} tirado(s) por você`),
+        el('ul', {}, fora.map((j) => el('li', {}, el('span', {}, j.nome), el('button', { class: 'botao peq', type: 'button', onclick: () => devolver(j.appid) }, 'Devolver')))),
+        el('button', { class: 'botao', type: 'button', onclick: () => muda('excluir', []) }, 'Devolver todos'))
+      : null,
   );
+}
+
+let observador = null; // um so: cada redesenho troca o elemento observado
+function vistaRoleta() {
+  const v = $('v-roleta');
+  if (!E.biblioteca.jogos.length) return v.replaceChildren(boasVindas());
   const fita = el('div', { class: 'rolo-fita', id: 'fita' });
+  const rotulo = el('span', { id: 'girar-txt' }, sorteio?.jogo ? 'Girar de novo' : 'Girar a roleta');
   const palco = el(
     'div',
     { class: 'cartao fosco palco-roleta' },
-    el('div', { class: 'rolo', 'aria-hidden': 'true' }, fita, el('i', { class: 'rolo-mira' })),
+    el('div', { class: 'rolo', id: 'rolo', 'aria-hidden': 'true' }, fita, el('i', { class: 'rolo-mira', id: 'mira' })),
     el('div', { class: 'girar-linha' },
-      el('button', { class: 'botao primario vidro-azul girar', type: 'button', id: 'girar', onclick: girar }, icone('dado'), sorteio?.jogo ? 'Girar de novo' : 'Girar a roleta'),
-      el('span', { class: 'mut small num' }, `${quantosEntram()} jogos podem sair`)),
+      el('button', { class: 'botao primario vidro-azul girar', type: 'button', id: 'girar', onclick: girar, 'aria-keyshortcuts': 'Space' }, icone('dado'), rotulo),
+      el('span', { class: 'mut small num', id: 'quantos' }, `${quantosEntram()} jogos podem sair · espaço gira`)),
     el('div', { id: 'resultado', 'aria-live': 'polite' }, sorteio ? resultado(sorteio) : null),
+    faixaHistorico(),
   );
   const barra = el('div', { class: 'roleta-barra' },
     el('button', { class: 'pilula filtros-btn', type: 'button', 'aria-expanded': String(filtrosAbertos), 'aria-controls': 'gaveta', onclick: () => alternarFiltros() }, icone('filtro'), 'Filtros', resumoFiltro()),
     ...avisos());
-  v.replaceChildren(barra, el('div', { class: `roleta-grade${filtrosAbertos ? ' com-filtros' : ''}`, id: 'grade' }, filtro, palco));
+  v.replaceChildren(barra, el('div', { class: `roleta-grade${filtrosAbertos ? ' com-filtros' : ''}`, id: 'grade' }, filtros(), palco));
   // a fita nunca fica vazia: parada, mostra capas da biblioteca com o sorteado (ou uma qualquer) no centro
-  const amostra = embaralhar(E.biblioteca.jogos.map((j) => j.appid)).slice(0, 9);
+  const amostra = semVizinhosIguais(embaralhar(E.biblioteca.jogos.map((j) => j.appid)).slice(0, 9));
   if (sorteio?.jogo) amostra[4] = sorteio.jogo.appid;
   montarFita(fita, amostra);
   marcar(fita, 4, !!sorteio?.jogo);
   fita.dataset.alvo = '4';
   centrar(fita, fita.children[4], false);
-  // a largura muda com a gaveta de filtros e a janela: a capa escolhida volta para baixo da mira
-  new ResizeObserver(() => { if (!girando) centrar(fita, fita.children[Number(fita.dataset.alvo)], false); }).observe(fita.parentElement);
+  observador?.disconnect();
+  observador = new ResizeObserver(() => { if (!girando) centrar(fita, fita.children[Number(fita.dataset.alvo)], false); });
+  observador.observe(fita.parentElement);
 }
 
 let filtrosAbertos = localStorage.getItem('gs-filtros') === '1';
@@ -166,25 +172,29 @@ function alternarFiltros(abrir = !filtrosAbertos) {
 }
 function resumoFiltro() {
   const f = E.roleta.filtro;
-  const n = [f.origem !== 'todos', f.instalado !== 'tanto', f.jogado !== 'tanto'].filter(Boolean).length + (f.excluir.length ? 1 : 0);
+  const n = [f.origem !== 'todos', f.instalado !== 'tanto', f.jogado !== 'tanto', f.tempo !== 'tanto', f.peso !== 'igual', f.soFavoritos].filter(Boolean).length;
   return n ? el('em', {}, String(n)) : null;
 }
 
 const embaralhar = (a) => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
+/** Nenhuma capa igual colada na outra (com 2+ jogos diferentes). */
+function semVizinhosIguais(ids) {
+  for (let i = 1; i < ids.length; i++) {
+    if (ids[i] !== ids[i - 1]) continue;
+    const k = ids.findIndex((x, j) => j > i && x !== ids[i - 1] && x !== ids[j - 1] && x !== ids[j + 1]);
+    if (k > 0) [ids[i], ids[k]] = [ids[k], ids[i]];
+  }
+  return ids;
+}
 function montarFita(fita, ids) {
   fita.style.transition = 'none';
-  const nomes = new Map(E.biblioteca.jogos.map((j) => [j.appid, j.nome]));
-  fita.replaceChildren(...ids.map((id) => {
-    const i = img(capa(id), { loading: 'eager', alt: '' });
-    i.onerror = () => i.remove(); // jogo sem capa na CDN: fica o nome por baixo
-    return el('div', { class: 'capa' }, el('span', { class: 'capa-nome' }, nomes.get(id) || ''), i);
-  }));
+  fita.replaceChildren(...ids.map((id) => el('div', { class: 'capa' }, el('span', { class: 'capa-nome' }, jogoPorId(id)?.nome || ''), imgCapa(id, { loading: 'eager' }))));
 }
 /** Desloca a fita para o meio do cartao `alvo` ficar sob a mira (mede o DOM: nada de conta com larguras). */
 function centrar(fita, alvo, animar, desvio = 0) {
   if (!alvo) return;
   const x = fita.parentElement.clientWidth / 2 - (alvo.offsetLeft + alvo.offsetWidth / 2) + desvio;
-  fita.style.transition = animar ? 'transform 4400ms cubic-bezier(0.1, 0.8, 0.1, 1)' : 'none';
+  fita.style.transition = animar ? `transform ${GIRO_MS}ms cubic-bezier(0.1, 0.8, 0.1, 1)` : 'none';
   fita.style.transform = `translateX(${x}px)`;
 }
 function marcar(fita, i, ganhou) {
@@ -193,70 +203,27 @@ function marcar(fita, i, ganhou) {
 
 function resultado({ jogo, candidatos }) {
   if (!jogo) return vazio('Nenhum jogo passa nesses filtros. Afrouxe algum.');
+  const fav = ehFavorito(jogo.appid);
   const cartao = el(
     'div',
     { class: 'sorteado', style: `--capa: url("${capa(jogo.appid)}")` },
-    img(capa(jogo.appid)),
+    imgCapa(jogo.appid, { loading: 'eager' }),
     el(
       'div',
       { class: 'sorteado-texto' },
       el('p', { class: 'rotulo-sorte' }, `Saiu entre ${candidatos} jogos`),
       el('h2', {}, jogo.nome),
-      el('p', { class: 'mut small' }, [horas(jogo.minutos), jogo.origem === 'familia' ? 'da Família' : null, jogo.instalado ? 'instalado' : 'não instalado'].filter(Boolean).join(' · ')),
+      el('p', { class: 'mut small' }, [horas(jogo.minutos), jogo.ultimo ? `última vez em ${new Date(jogo.ultimo * 1000).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}` : null, jogo.origem === 'familia' ? 'da Família' : null, jogo.instalado ? 'instalado' : 'não instalado'].filter(Boolean).join(' · ')),
       el(
         'div',
         { class: 'acoes' },
         jogo.instalado ? el('a', { class: 'botao primario vidro-azul', href: `steam://run/${jogo.appid}` }, icone('jogar'), 'Jogar agora') : null,
+        el('button', { class: `botao favorito${fav ? ' ligado' : ''}`, type: 'button', 'aria-pressed': String(fav), onclick: () => favoritar(jogo.appid) }, icone('estrela'), fav ? 'Favorito' : 'Favoritar'),
         el('button', { class: 'botao', type: 'button', onclick: async () => { sorteio = null; await excluir(jogo.appid); girar(); } }, 'Nunca mais sortear este'),
       ),
     ),
   );
-  return jogo.instalado ? cartao : el('div', { class: 'resultado-col' }, cartao, instalador(jogo));
-}
-
-/* ---------- instalador: escolhe o SSD e baixa ---------- */
-let libs = null;
-let libEscolhida = localStorage.getItem('gs-lib') || '';
-const gb = (b) => `${(b / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: b > 100 * 1024 ** 3 ? 0 : 1 })} GB`;
-
-function instalador(jogo) {
-  const caixa = el('section', { class: 'cartao fosco instalador', 'aria-label': 'Instalar' }, el('p', { class: 'mut small' }, 'Lendo os seus SSDs…'));
-  const desenha = (msg) => {
-    if (!libs?.length) return caixa.replaceChildren(el('h3', {}, 'Instalar'), el('p', { class: 'mut small' }, 'Não achei bibliotecas da Steam neste PC.'), el('a', { class: 'botao', href: `steam://install/${jogo.appid}` }, 'Abrir a instalação na Steam'));
-    if (!libs.some((l) => l.caminho === libEscolhida)) libEscolhida = [...libs].sort((a, b) => b.livre - a.livre)[0].caminho;
-    const opcoes = libs.map((l) => {
-      const usado = l.total ? 1 - l.livre / l.total : 0;
-      return el('button', { class: 'ssd', type: 'button', role: 'radio', 'aria-checked': String(l.caminho === libEscolhida), onclick: () => { libEscolhida = l.caminho; localStorage.setItem('gs-lib', l.caminho); desenha(); } },
-        el('span', { class: 'ssd-letra' }, l.caminho.slice(0, 2)),
-        el('span', { class: 'ssd-txt' }, el('b', {}, `${gb(l.livre)} livres`), el('small', { class: 'mut' }, `${l.jogos} jogo(s) · ${l.padrao ? 'biblioteca principal' : l.caminho}`)),
-        el('span', { class: 'ssd-barra' }, el('i', { style: `--v:${Math.round(usado * 100)}` })));
-    });
-    const letra = libEscolhida.slice(0, 2);
-    caixa.replaceChildren(
-      el('div', { class: 'instalador-topo' }, el('h3', {}, 'Baixar em qual SSD?'), el('span', { class: 'mut small' }, 'O download começa na Steam.')),
-      el('div', { class: 'ssds', role: 'radiogroup', 'aria-label': 'SSD' }, opcoes),
-      msg || el('div', { class: 'acoes' }, el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: () => baixar(false) }, icone('baixar'), `Baixar no ${letra}`)),
-    );
-  };
-  async function baixar(fecharSteam) {
-    desenha(el('p', { class: 'mut small' }, fecharSteam ? 'Fechando a Steam…' : 'Preparando…'));
-    try {
-      const r = await api('/api/instalar', { appid: jogo.appid, biblioteca: libEscolhida, fecharSteam });
-      if (r.precisaFechar)
-        return desenha(el('div', { class: 'aviso confirmar' },
-          el('p', {}, `A Steam está aberta. Para baixar no ${libEscolhida.slice(0, 2)} ela precisa fechar e abrir de novo (downloads em andamento continuam depois).`),
-          el('div', { class: 'acoes' },
-            el('button', { class: 'botao primario vidro-azul', type: 'button', onclick: () => baixar(true) }, 'Fechar a Steam e baixar'),
-            el('a', { class: 'botao', href: `steam://install/${jogo.appid}` }, 'Escolher na janela da Steam'),
-            el('button', { class: 'botao', type: 'button', onclick: () => desenha() }, 'Cancelar'))));
-      desenha(el('p', { class: 'ok-txt' }, r.modo === 'ja-existe' ? 'Esse jogo já tem instalação começada: abri na Steam.' : `Baixando no ${libEscolhida.slice(0, 2)}. Acompanhe em Downloads na Steam.`));
-    } catch (e) {
-      desenha(el('p', { class: 'erro' }, e.message));
-    }
-  }
-  if (libs) desenha();
-  else api('/api/bibliotecas').then((r) => { libs = r.bibliotecas; desenha(); }).catch((e) => caixa.replaceChildren(el('p', { class: 'erro' }, e.message)));
-  return caixa;
+  return jogo.instalado ? cartao : el('div', { class: 'resultado-col' }, cartao, instalador(jogo, { aoTerminar: () => { jogo.instalado = true; } }));
 }
 
 /** Confete saindo do rolo quando o jogo e sorteado. */
@@ -281,46 +248,107 @@ function comemorar(origem) {
   }
 }
 
+/* som do estalo: opcional e desligado por padrao */
+let somLigado = localStorage.getItem('gs-som') === '1';
+let audio = null;
+function estalo() {
+  if (!somLigado) return;
+  audio ??= new AudioContext();
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  o.frequency.value = 1800;
+  g.gain.setValueAtTime(0.05, audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.03);
+  o.connect(g).connect(audio.destination);
+  o.start();
+  o.stop(audio.currentTime + 0.035);
+}
+
+/** Enquanto a fita corre: desfoque proporcional a velocidade e a mira "estala" a cada capa que passa. */
+function acompanharGiro(fita) {
+  const mira = $('mira');
+  const passo = fita.children[1].offsetLeft - fita.children[0].offsetLeft;
+  const meio = fita.parentElement.clientWidth / 2;
+  let ultX = null;
+  let ultT = 0;
+  let ultIdx = null;
+  let vivo = true;
+  const quadro = (t) => {
+    if (!vivo || !fita.isConnected) return;
+    const x = new DOMMatrixReadOnly(getComputedStyle(fita).transform).m41;
+    if (ultX !== null) {
+      const vel = Math.abs(x - ultX) / Math.max(1, t - ultT); // px por ms
+      fita.style.setProperty('--blur', `${Math.min(6, vel * 1.6).toFixed(2)}px`);
+    }
+    const idx = Math.floor((meio - x) / passo);
+    if (ultIdx !== null && idx !== ultIdx) {
+      mira.classList.remove('estalo');
+      void mira.offsetWidth;
+      mira.classList.add('estalo');
+      estalo();
+    }
+    ultX = x;
+    ultT = t;
+    ultIdx = idx;
+    requestAnimationFrame(quadro);
+  };
+  requestAnimationFrame(quadro);
+  return () => { vivo = false; fita.style.setProperty('--blur', '0px'); };
+}
+
+const GIRO_MS = 4400;
 async function girar() {
   if (girando) return;
   girando = true;
   const b = $('girar');
   if (b) b.disabled = true;
+  const liberar = () => { girando = false; if ($('girar')) $('girar').disabled = false; };
+  let r;
   try {
-    const r = await api('/api/roleta', { filtro: E.roleta.filtro, sortear: true });
-    sorteio = { jogo: r.sorteado, candidatos: r.candidatos };
-    const fita = $('fita');
-    if (!r.sorteado || !fita || reduzir.matches) return vistaRoleta();
-    const pool = r.amostra.length ? r.amostra : [r.sorteado.appid];
-    const ids = Array.from({ length: 34 }, () => pool[Math.floor(Math.random() * pool.length)]);
-    ids.push(r.sorteado.appid, pool[0], pool[pool.length - 1], pool[Math.floor(pool.length / 2)]);
-    montarFita(fita, ids);
-    centrar(fita, fita.children[2], false);
-    [...fita.children].forEach((c) => c.classList.remove('longe', 'ganhou'));
-    $('resultado').replaceChildren();
-    if (b) b.lastChild.textContent = 'Girando…';
-    void fita.offsetWidth;
-    const capaW = fita.children[34].offsetWidth;
-    centrar(fita, fita.children[34], true, (Math.random() - 0.5) * capaW * 0.6); // para em ponto diferente dentro da capa
-    fita.addEventListener('transitionend', () => {
-      const alvo = $('resultado');
-      if (!alvo) return;
-      fita.dataset.alvo = '34';
-      centrar(fita, fita.children[34], true); // assenta no centro
-      fita.style.transition = 'transform 380ms cubic-bezier(0.23, 1, 0.32, 1)';
-      marcar(fita, 34, true);
-      alvo.replaceChildren(resultado(sorteio));
-      if (b) b.lastChild.textContent = 'Girar de novo';
-      comemorar(fita.parentElement);
-    }, { once: true });
+    r = await api('/api/roleta', { filtro: E.roleta.filtro, sortear: true });
   } catch (e) {
     aviso(e.message);
-  } finally {
-    setTimeout(() => {
-      girando = false;
-      if ($('girar')) $('girar').disabled = false;
-    }, reduzir.matches ? 0 : 4800);
+    return liberar(); // erro: libera na hora
   }
+  sorteio = { jogo: r.sorteado, candidatos: r.candidatos };
+  if (r.sorteado) lembrar(r.sorteado);
+  const fita = $('fita');
+  if (!r.sorteado || !fita || reduzir.matches) {
+    liberar();
+    return vistaRoleta();
+  }
+  const pool = r.amostra.length ? r.amostra : [r.sorteado.appid];
+  const ids = Array.from({ length: 34 }, () => pool[Math.floor(Math.random() * pool.length)]);
+  ids.push(r.sorteado.appid, pool[0], pool[pool.length - 1], pool[Math.floor(pool.length / 2)]);
+  semVizinhosIguais(ids);
+  const alvoIdx = ids.lastIndexOf(r.sorteado.appid) === 34 ? 34 : ids.indexOf(r.sorteado.appid, 30);
+  montarFita(fita, ids);
+  centrar(fita, fita.children[2], false);
+  $('resultado').replaceChildren();
+  $('girar-txt').textContent = 'Girando…';
+  $('quantos').textContent = `${r.candidatos} jogos podem sair · espaço gira`;
+  void fita.offsetWidth;
+  const parar = acompanharGiro(fita);
+  const capaW = fita.children[alvoIdx].offsetWidth;
+  centrar(fita, fita.children[alvoIdx], true, (Math.random() - 0.5) * capaW * 0.6); // para em ponto diferente dentro da capa
+  let feito = false;
+  const finalizar = () => {
+    if (feito) return;
+    feito = true;
+    parar();
+    const alvo = $('resultado');
+    if (!alvo) return liberar();
+    fita.dataset.alvo = String(alvoIdx);
+    centrar(fita, fita.children[alvoIdx], true); // assenta no centro
+    fita.style.transition = 'transform 380ms cubic-bezier(0.23, 1, 0.32, 1)';
+    marcar(fita, alvoIdx, true);
+    alvo.replaceChildren(resultado(sorteio));
+    $('girar-txt').textContent = 'Girar de novo';
+    comemorar(fita.parentElement);
+    setTimeout(liberar, 400);
+  };
+  fita.addEventListener('transitionend', finalizar, { once: true });
+  setTimeout(finalizar, GIRO_MS + 250); // aba escondida: o transitionend pode nao vir
 }
 
 /* ---------- configurar ---------- */
@@ -409,7 +437,7 @@ function configurar() {
 function desenhar() {
   vistaRoleta();
   if (E.atualizando) estadoDock('Atualizando a biblioteca…', true);
-  else if (E.biblioteca.atualizado) estadoDock(`${E.biblioteca.jogos.length} jogos · ${E.biblioteca.fonte === 'bot' ? 'lidos deste PC' : 'pela Web API'} · ${new Date(E.biblioteca.atualizado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`);
+  else if (E.biblioteca.atualizado) estadoDock(`${E.biblioteca.jogos.length} jogos · ${E.biblioteca.fonte === 'bot' ? 'deste PC' : 'Web API'} · ${new Date(E.biblioteca.atualizado).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`);
   else if (!E.conta.steamid) estadoDock('Não achei a sua conta: abra Configurar (engrenagem).');
   else estadoDock('Pronto. Toque em atualizar para trazer os jogos.');
 }
@@ -437,7 +465,7 @@ async function atualizar() {
 
 function nomeSurgindo() {
   const alvo = $('nome');
-  alvo.replaceChildren(...[...'Roleta Steam'].map((ch, i) => el('span', { class: 'letra', style: `--i:${i}` }, ch === ' ' ? '\u00a0' : ch)));
+  alvo.replaceChildren(...[...'Biblioteca Steam'].map((ch, i) => el('span', { class: 'letra', style: `--i:${i}` }, ch === ' ' ? '\u00a0' : ch)));
 }
 
 async function iniciar() {
@@ -447,6 +475,22 @@ async function iniciar() {
   $('fechar').addEventListener('click', fecharFolha);
   $('veu').addEventListener('click', fecharFolha);
   document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('folha').classList.contains('hidden') && fecharFolha());
+  document.addEventListener('keydown', (e) => {
+    const digitando = /^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/.test(document.activeElement?.tagName);
+    if ((e.key === ' ' || e.key === 'Enter') && !digitando && $('folha').classList.contains('hidden') && $('girar')) {
+      e.preventDefault();
+      girar();
+    }
+  });
+  // voltou para a janela: um jogo pode ter terminado de instalar
+  window.addEventListener('focus', async () => {
+    if (girando || !E) return;
+    const novo = await api('/api/estado').catch(() => null);
+    if (!novo || novo.biblioteca.jogos.filter((j) => j.instalado).length === E.biblioteca.jogos.filter((j) => j.instalado).length) return;
+    E = novo;
+    if (sorteio?.jogo) sorteio.jogo = jogoPorId(sorteio.jogo.appid) || sorteio.jogo;
+    desenhar();
+  });
   try {
     E = await api('/api/estado');
   } catch (e) {

@@ -11,6 +11,10 @@ Uso:
   python central_bridge.py history
   python central_bridge.py setdir <pasta>   (pasta de destino global; os arquivos vão para <pasta>/Download Tool - Archives)
   python central_bridge.py watch      (fica rodando: avisa os vídeos que aparecem no navegador e na área de transferência)
+
+O watch também abre um servidor só em 127.0.0.1 (porta avisada em {"ev":"porta"}) que responde config, history,
+analyze e setdir sem abrir um Python novo a cada pedido. Só aceita pedidos com o cabeçalho X-AEW-Client (a Central
+manda; um site no navegador não consegue mandar sem a pré-checagem de CORS, que este servidor nunca libera).
 """
 import base64
 import ctypes
@@ -20,6 +24,9 @@ import os
 import sys
 import threading
 import time
+import traceback
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baixador as b  # noqa: E402
@@ -43,6 +50,135 @@ def thumb_data_url(thumb):
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception:
         return None
+
+
+_ultimo_log = {}
+
+
+def registrar_erro(onde):
+    """Erro engolido pelo vigia vai para o diagnostico.log (no maximo 1 por minuto por lugar)."""
+    agora = time.monotonic()
+    if agora - _ultimo_log.get(onde, -999) < 60:
+        return
+    _ultimo_log[onde] = agora
+    try:
+        with open(b.DIAG_LOG, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [vigia:{onde}] {traceback.format_exc(limit=4)}\n")
+    except OSError:
+        pass
+
+
+def registrar_historico(chave, item, espera=10.0):
+    """Le, junta e grava o historico com uma trava em arquivo: dois downloads terminando juntos nao se apagam."""
+    trava = b.HISTORY_PATH + ".lock"
+    fim = time.monotonic() + espera
+    fd = None
+    while fd is None:
+        try:
+            fd = os.open(trava, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:  # trava esquecida por um processo que morreu
+                if time.time() - os.path.getmtime(trava) > 30:
+                    os.remove(trava)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() > fim:
+                break  # grava mesmo assim: perder a trava e melhor que perder o registro
+            time.sleep(0.05)
+    try:
+        hist = b.load_history()
+        hist[chave] = item
+        b.save_history(hist)
+    finally:
+        if fd is not None:
+            os.close(fd)
+            try:
+                os.remove(trava)
+            except OSError:
+                pass
+
+
+def tamanho_ou_none(caminho):
+    """Uma ida ao disco: tamanho do arquivo, ou None se nao existe mais."""
+    try:
+        return os.stat(caminho).st_size if caminho else None
+    except OSError:
+        return None
+
+
+def resp_config(cfg):
+    return {"ev": "config", "out_dir": b.archive_dir(cfg.get("base_dir")), "video_mode": cfg.get("video_mode", "video"),
+            "ffmpeg": bool(b.find_ffmpeg()), "parallel": cfg.get("parallel", 2), "base_dir": cfg.get("base_dir", "")}
+
+
+def resp_history():
+    itens = sorted(b.load_history().items(), key=lambda kv: kv[1].get("when", 0), reverse=True)[:300]
+    saida = []
+    for u, v in itens:
+        t = tamanho_ou_none(v.get("path"))
+        saida.append({"url": u, **v, "exists": t is not None, "size": t or 0})
+    return {"ev": "history", "items": saida}
+
+
+def resp_analyze(url, cookies):
+    try:
+        meta = b.analyze_link(url, cookies) or {}
+    except Exception as exc:
+        return {"ev": "error", "msg": erro_legivel(exc, url)}
+    return {"ev": "meta", "url": url, "kind": meta.get("kind"), "title": meta.get("title") or "", "uploader": meta.get("uploader") or "",
+            "note": meta.get("note") or "", "duration": meta.get("duration"), "platform": b.platform_for_url(url),
+            "thumb": thumb_data_url(meta.get("thumb"))}
+
+
+def resp_setdir(cfg, pasta):
+    pasta = (pasta or "").strip()
+    if pasta and not os.path.isdir(pasta):
+        return {"ev": "error", "msg": "essa pasta não existe"}
+    cfg["base_dir"] = pasta
+    b.save_config(cfg)
+    return resp_config(cfg)
+
+
+def servir(cfg):
+    """Servidor local do vigia (thread). Devolve a porta."""
+    class Pedido(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if not self.headers.get("X-AEW-Client"):
+                self.send_error(403)
+                return
+            u = urllib.parse.urlparse(self.path)
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+            try:
+                if u.path == "/config":
+                    r = resp_config(b.load_config())
+                elif u.path == "/history":
+                    r = resp_history()
+                elif u.path == "/analyze":
+                    url = b.extract_url(q.get("url", "")) or q.get("url", "")
+                    r = resp_analyze(url, b.load_config().get("cookies_browser", "") or "")
+                elif u.path == "/setdir":
+                    r = resp_setdir(b.load_config(), q.get("path", ""))
+                else:
+                    self.send_error(404)
+                    return
+            except Exception as exc:  # noqa: BLE001
+                registrar_erro("servidor")
+                r = {"ev": "error", "msg": str(exc)}
+            corpo = json.dumps(r, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Pedido)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv.server_address[1]
 
 
 def erro_legivel(exc, url):
@@ -117,7 +253,7 @@ def watch(cfg):
                     if avisar(u, "", "pagina"):
                         novos += 1
             except Exception:
-                pass
+                registrar_erro("pagina")
 
     threading.Thread(target=varrer, daemon=True).start()
     last_clip = ""   # o que já estava copiado ao abrir também entra na lista
@@ -160,7 +296,7 @@ def watch(cfg):
                         if alvo:
                             avisar(alvo, "", "copiado")
         except Exception:
-            pass
+            registrar_erro("janela")
         time.sleep(1.5)
 
 
@@ -173,31 +309,25 @@ def main():
     cookies = cfg.get("cookies_browser", "") or ""
 
     if cmd == "config":
-        out("config", out_dir=b.archive_dir(cfg.get("base_dir")), video_mode=cfg.get("video_mode", "video"),
-            ffmpeg=bool(b.find_ffmpeg()), parallel=cfg.get("parallel", 2), base_dir=cfg.get("base_dir", ""))
+        out(**resp_config(cfg))
         return 0
 
     if cmd == "setdir":
-        pasta = sys.argv[2].strip() if len(sys.argv) > 2 else ""
-        if pasta and not os.path.isdir(pasta):
-            out("error", msg="essa pasta não existe")
-            return 1
-        cfg["base_dir"] = pasta
-        b.save_config(cfg)
-        out("config", out_dir=b.archive_dir(pasta), video_mode=cfg.get("video_mode", "video"),
-            ffmpeg=bool(b.find_ffmpeg()), parallel=cfg.get("parallel", 2), base_dir=pasta)
-        return 0
+        r = resp_setdir(cfg, sys.argv[2] if len(sys.argv) > 2 else "")
+        out(**r)
+        return 0 if r["ev"] == "config" else 1
 
     if cmd == "watch":
         out("watch", state="iniciando", app="", title="")
+        try:
+            out("porta", port=servir(cfg))
+        except OSError:
+            registrar_erro("servidor")
         watch(cfg)
         return 0
 
     if cmd == "history":
-        hist = b.load_history()
-        itens = sorted(hist.items(), key=lambda kv: kv[1].get("when", 0), reverse=True)[:300]
-        out("history", items=[{"url": u, **v, "exists": bool(v.get("path")) and os.path.exists(v["path"]),
-                                "size": os.path.getsize(v["path"]) if v.get("path") and os.path.exists(v["path"]) else 0} for u, v in itens])
+        out(**resp_history())
         return 0
 
     if len(sys.argv) < 3:
@@ -206,18 +336,15 @@ def main():
     url = b.extract_url(sys.argv[2]) or sys.argv[2].strip()
 
     if cmd == "analyze":
-        try:
-            meta = b.analyze_link(url, cookies) or {}
-        except Exception as exc:
-            out("error", msg=erro_legivel(exc, url))
-            return 1
-        out("meta", url=url, kind=meta.get("kind"), title=meta.get("title") or "", uploader=meta.get("uploader") or "",
-            note=meta.get("note") or "", duration=meta.get("duration"), platform=b.platform_for_url(url),
-            thumb=thumb_data_url(meta.get("thumb")))
-        return 0
+        r = resp_analyze(url, cookies)
+        out(**r)
+        return 0 if r["ev"] == "meta" else 1
 
     if cmd == "download":
         kind = sys.argv[3] if len(sys.argv) > 3 else "video"
+        if kind == "video-max":  # arvore de opcoes: "Video na maxima qualidade"
+            b.QUALIDADE_MAXIMA = True
+            kind = "video"
         if kind not in ("video", "audio", "image", "gif"):
             out("error", msg=f"tipo não suportado aqui: {kind}. Use a janela clássica para coleções.")
             return 2
@@ -238,9 +365,7 @@ def main():
             out("error", msg="nada foi baixado")
             return 1
         if not teste:
-            hist = b.load_history()
-            hist[b.norm_url(url)] = {"title": os.path.splitext(os.path.basename(salvos[0]))[0], "path": salvos[0], "kind": kind, "when": time.time()}
-            b.save_history(hist)
+            registrar_historico(b.norm_url(url), {"title": os.path.splitext(os.path.basename(salvos[0]))[0], "path": salvos[0], "kind": kind, "when": time.time()})
         try:
             tamanho = sum(os.path.getsize(f) for f in salvos if os.path.isfile(f))
         except OSError:

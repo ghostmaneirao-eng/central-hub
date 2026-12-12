@@ -43,7 +43,7 @@
   ],
   "native": "limpeza",
   "pacote": {
-    "versao": "1.7.1",
+    "versao": "1.8.0",
     "requer": [],
     "instalar": [],
     "ignorar": [
