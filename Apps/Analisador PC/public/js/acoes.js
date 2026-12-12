@@ -2,7 +2,6 @@
 import { $, S, abrirFolha, api, aviso, anel, data, el, fecharFolha, icone, reais, SIT } from './comum.js';
 import { vistaGeral, vistaIdeal, vistaPecas, vistaUpgrades } from './vistas.js';
 import { atualizarProcessos, desenharVivo, vigiarTemperatura, vistaTestes } from './vivo.js';
-import { abrirPc3d, pararPc3d } from './pc3d-ui.js';
 
 /* ---------- acoes ---------- */
 export async function rodarTestes() {
@@ -98,8 +97,6 @@ export function moverIndicador() {
 }
 
 export function trocarVista(v) {
-  if (S.vista === 'pc3d' && v !== 'pc3d') pararPc3d();
-  if (v === 'pc3d') abrirPc3d();
   S.vista = v;
   for (const b of document.querySelectorAll('[data-vista]')) b.setAttribute('aria-pressed', String(b.dataset.vista === v));
   moverIndicador();
@@ -116,7 +113,7 @@ export function render() {
   $('n-upgrades').textContent = a ? a.upgrades.length : '';
   const ocupado = S.E.lendo || S.E.testando || S.E.atualizandoPrecos;
   $('ponto').classList.toggle('ativo', ocupado || S.pontos.length > 0);
-  $('estado').textContent = S.E.testando ? 'Rodando os testes leves…' : S.E.lendo ? 'Lendo as peças…' : a ? `Gargalo: ${a.pecas.find((p) => p.id === a.gargalo.id).tipo.toLowerCase()} · medindo ao vivo` : S.E.erroPc || 'Lendo as peças…';
+  $('estado').textContent = S.E.testando ? 'Rodando os testes leves…' : S.E.lendo ? 'Lendo as peças…' : a ? 'Medindo ao vivo' : S.E.erroPc || 'Lendo as peças…';
   $('b-testes').disabled = S.E.testando;
   $('b-testes').classList.toggle('girando', S.E.testando);
   if (S.vista === 'geral') $('v-geral').replaceChildren(...vistaGeral());

@@ -133,7 +133,6 @@ function BarraDoDisco({ disco, liberavel, liberado }: { disco: Disco; liberavel:
     <div className="disk otz-disco">
       <small>
         Disco {disco.drive} · <b>{formatarBytes(livre)}</b> livres de {formatarBytes(disco.total)}
-        {sai > 0 && <span className="otz-libera"> · +{formatarBytes(sai)} se limpar</span>}
       </small>
       <div className="otz-disco-barra" role="img" aria-label={`${formatarBytes(usado)} usados, ${formatarBytes(sai)} podem ser liberados, ${formatarBytes(livre)} livres`}>
         <motion.span className="usado" initial={false} animate={{ width: pct(usado - sai) }} transition={progresso} />
@@ -399,7 +398,7 @@ export function LimpezaDoPc(_props: { hue: number }) {
         <motion.div className="admin-note" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE_PAGINA }}>
           <span className="sh">{Icone.shield}</span>
           <p>
-            <b>{formatarBytes(adminBytes)}</b> em {adminTravados} itens do Windows precisam de administrador. O Windows pede a permissão uma vez; depois a limpeza não pergunta mais.
+            <b>{formatarBytes(adminBytes)}</b> em {adminTravados} {adminTravados === 1 ? "item do Windows precisa" : "itens do Windows precisam"} de administrador. O Windows pede a permissão uma vez; depois a limpeza não pergunta mais.
           </p>
           <Botao variant="secondary" disabled={ativando} onClick={ativarAdmin}>
             {ativando ? "Aguardando o Windows…" : "Ativar administrador"}
@@ -471,7 +470,7 @@ export function LimpezaDoPc(_props: { hue: number }) {
             {fase === "done" ? "Analisar de novo" : "Reanalisar"}
           </Botao>
           {fase !== "done" && (
-            <Botao variant="danger" disabled={fase !== "ready" || selecionados.length === 0} onClick={() => setFase("confirm")}>
+            <Botao variant="primary" disabled={fase !== "ready" || selecionados.length === 0} onClick={() => setFase("confirm")}>
               Limpar {formatarBytes(total)}
             </Botao>
           )}

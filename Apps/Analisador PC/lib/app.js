@@ -2,11 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { analisar } from './analise.js';
-import { comModelos, IDS_MODELO, receita } from './montagem.js';
 import { atualizarCatalogo, linksDeBusca } from './precos.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary' };
-const MAX_GLB = 60 * 1024 * 1024;
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
@@ -30,7 +28,7 @@ const json = (res, status, obj) => {
   res.end(JSON.stringify(obj));
 };
 
-function lerBinario(req, max, grandeDemais = `Modelo grande demais (máximo ${Math.round(max / 1048576)} MB).`) {
+function lerBinario(req, max, grandeDemais = 'Pedido grande demais.') {
   return new Promise((resolve, reject) => {
     let n = 0;
     const partes = [];
@@ -93,7 +91,6 @@ export function createArmazem(pasta, catalogoBase) {
     salvarTestes: (t) => gravar('testes.json', t),
     historicoTestes: () => ler('testes-historico.json', []),
     salvarHistoricoTestes: (h) => gravar('testes-historico.json', h.slice(-10)),
-    pastaModelos: path.join(pasta, 'modelos'),
   };
 }
 
@@ -204,29 +201,6 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, p
         atualizandoPrecos = false;
       }
     }
-    if (rota === '/api/montagem' && req.method === 'GET') {
-      if (!pc) await lerPc();
-      if (!pc) return json(res, 503, { erro: erroPc || 'Ainda lendo as peças.' });
-      const q = new URL(req.url, 'http://x').searchParams;
-      const gpu = q.get('gpu');
-      const r = receita(pc, { trocas: gpu ? { gpu, nome: q.get('nome') || gpu } : {}, fonte: armazem.perfil().fonte });
-      const existe = (onde, tipo) => fs.existsSync(path.join(onde === 'usuario' ? armazem.pastaModelos : path.join(pub, 'modelos'), `${tipo}.glb`));
-      return json(res, 200, comModelos(r, existe));
-    }
-    if (rota === '/api/modelo' && (post || req.method === 'DELETE')) {
-      const tipo = new URL(req.url, 'http://x').searchParams.get('tipo');
-      if (!IDS_MODELO.includes(tipo)) return json(res, 400, { erro: 'Tipo de peça desconhecido.' });
-      const arq = path.join(armazem.pastaModelos, `${tipo}.glb`);
-      if (req.method === 'DELETE') {
-        fs.rmSync(arq, { force: true });
-        return json(res, 200, { ok: true });
-      }
-      const corpo = await lerBinario(req, MAX_GLB);
-      if (corpo.length < 12 || corpo.toString('latin1', 0, 4) !== 'glTF') return json(res, 400, { erro: 'O arquivo precisa ser um modelo .glb (glTF binário). Exporte do Blender em File > Export > glTF 2.0 (.glb).' });
-      fs.mkdirSync(armazem.pastaModelos, { recursive: true });
-      fs.writeFileSync(arq, corpo);
-      return json(res, 200, { ok: true, url: `/modelos-usuario/${tipo}.glb` });
-    }
     if (rota === '/api/admin/shutdown' && post) {
       json(res, 200, { ok: true });
       return setTimeout(encerrar, 50);
@@ -235,9 +209,8 @@ export function createApp({ root, port, armazem, sensores, inventario, testes, p
   }
 
   function estatico(req, res, rota) {
-    const usuario = rota.startsWith('/modelos-usuario/');
-    const base = usuario ? armazem.pastaModelos : pub;
-    const nome = rota === '/' ? 'index.html' : usuario ? rota.slice('/modelos-usuario/'.length) : rota.slice(1);
+    const base = pub;
+    const nome = rota === '/' ? 'index.html' : rota.slice(1);
     const arq = path.normalize(path.join(base, nome));
     if (!arq.startsWith(base + path.sep) || !fs.existsSync(arq) || !fs.statSync(arq).isFile()) {
       cabecalhos(res);

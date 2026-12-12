@@ -49,7 +49,7 @@ const textoDoVigia = (v: Vigia | null) =>
   !v || v.state === "iniciando"
     ? "Ligando o vigia do navegador…"
     : v.state === "navegador"
-      ? `Lendo ${v.app}${v.title ? " · " + v.title : ""}`
+      ? `Vigiando ${v.app}`
       : v.state === "outro"
         ? `${v.app || "Outro programa"} em primeiro plano · abra um vídeo no navegador`
         : v.state === "desligado"
@@ -144,7 +144,7 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
             titulo={a.meta?.title || a.title || a.url}
             linha={
               pronto
-                ? linhaDoItem(kind, job?.size, a.meta?.duration, "Baixado")
+                ? linhaDoItem(kind, job?.size, a.meta?.duration)
                 : ativo
                   ? [job!.pct ? job!.pct + "%" : job!.status === "fila" ? "Na fila" : "Baixando", job!.ritmo, job!.ritmo ? "" : linhaDoItem(kind)].filter(Boolean).join(" · ")
                   : falhou
@@ -200,25 +200,17 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
                     ? j.msg
                     : linhaDoItem(j.kind, j.size, j.duration, j.status === "fila" ? "Na fila" : undefined)
               }
+              baixar={j.status === "erro" ? async () => loja.tentarDeNovo(j.id) : undefined}
+              cancelar={j.status === "baixando" || j.status === "fila" ? () => loja.cancelar(j.id) : undefined}
               aoApagar={() => loja.tirarJob(j.id)}
               aoArquivar={() => {
                 arquivar({ url: j.url, title: j.title, thumb: j.thumb, kind: j.kind, duration: j.duration });
                 loja.tirarJob(j.id);
               }}
             >
-              {(j.status === "baixando" || j.status === "fila") && (
-                <button className="ibtn round" title="Cancelar o download" aria-label="Cancelar o download" onClick={() => loja.cancelar(j.id)}>
-                  {Icone.x}
-                </button>
-              )}
               {j.status === "pronto" && j.files[0] && (
                 <button className="ibtn round" title="Abrir pasta" aria-label="Abrir pasta" onClick={() => abrirPasta(pastaDe(j.files[0]))}>
                   {Icone.folder}
-                </button>
-              )}
-              {j.status === "erro" && (
-                <button className="ibtn round" title="Tentar de novo" aria-label="Tentar de novo" onClick={() => loja.tentarDeNovo(j.id)}>
-                  <Desenho name="refresh" size={16} stroke={1.8} />
                 </button>
               )}
             </LinhaDoVideo>
@@ -290,7 +282,7 @@ export function PainelBaixador({ dir, hue }: { dir: string; hue: number }) {
           ) : (
             <motion.div key="lista" className="bx-grid" {...ENTRADA}>
               {e.erro && <p className="err">{e.erro}</p>}
-              {linhas.length > 0 && (
+              {filtros.length > 1 && (
                 <div className="bx-filtros" role="tablist" aria-label="Filtrar a lista">
                   {filtros.map((f) => (
                     <button key={f.k} role="tab" aria-selected={filtro === f.k} className={filtro === f.k ? "on" : ""} onClick={() => setFiltro(f.k)}>

@@ -435,3 +435,32 @@
     animation: none;
   }
 }
+
+/* Redesign 2026-12-12: acoes da linha so no hover/foco (sempre visiveis no toque) */
+@media (hover: hover) and (pointer: fine) {
+  .otz-hover-acoes > .arm-acoes,
+  .otz-hover-acoes > button:last-child {
+    opacity: 0;
+    transform: translateX(4px);
+    transition:
+      opacity 0.18s cubic-bezier(0.23, 1, 0.32, 1),
+      transform 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .otz-hover-acoes:hover > .arm-acoes,
+  .otz-hover-acoes:focus-within > .arm-acoes,
+  .otz-hover-acoes:hover > button:last-child,
+  .otz-hover-acoes:focus-within > button:last-child {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* aviso de administrador numa linha so, sem faixa grande */
+.otz .admin-note {
+  padding: var(--esp-2) var(--esp-3);
+  gap: var(--esp-3);
+  border-radius: var(--raio-lg);
+  font-size: var(--tipo-pequeno);
+}
+.otz .admin-note p {
+  margin: 0;
+}

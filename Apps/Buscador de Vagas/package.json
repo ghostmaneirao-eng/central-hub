@@ -1,6 +1,6 @@
 {
   "name": "buscador-de-vagas",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Vagas de designer, editor de video e motion designer numa lista so, com nota, curriculo e carta ajustados.",
   "type": "module",

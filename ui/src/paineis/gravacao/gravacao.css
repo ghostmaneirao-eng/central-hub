@@ -81,3 +81,32 @@
   .grav-rec[data-estado='gravando'] .grav-ponto { animation: none; }
   .grav-chave-trilho i, .grav-avatar { transition: none; }
 }
+
+/* ---------- redesign 2026-12-12 (Design System v2) ---------- */
+.grav-perigo { color: var(--red); }
+.grav-alerta .btn { flex: none; }
+.err-txt { color: var(--red); }
+.grav-backup { margin: 0; padding: 0 4px; }
+.grav-botoes { flex-wrap: wrap; }
+
+/* fatiar: uma linha (chave + resumo) e os ajustes numa folha */
+.grav-fat { display: flex; align-items: center; gap: 12px; padding-block: 12px; }
+.grav-fat > .grav-chave { flex: 1; min-width: 0; }
+.grav-fat-txt { display: grid; gap: 2px; min-width: 0; }
+.grav-fat-txt b { font-size: 14px; font-weight: 600; color: var(--fg); }
+.grav-fat-txt small { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grav-fat .btn svg { margin-right: 4px; }
+.grav-folha { display: grid; gap: 16px; padding: 24px; max-width: 520px; }
+.grav-folha h3 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+.grav-folha .grav-hint { margin: -8px 0 0; }
+.grav-campo { display: grid; gap: 8px; border: 0; margin: 0; padding: 0; }
+.grav-campo legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mut); }
+.grav-pilulas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grav-pilula { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface2); color: var(--fg); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 180ms ease, color 180ms ease; }
+.grav-pilula:active { transform: scale(0.97); }
+.grav-pilula:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.grav-pilula[aria-pressed='true'] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.grav-campos-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.grav-folha .grav-lim { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mut); }
+.grav-folha .grav-lim input { width: 72px; height: 32px; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { .grav-pilula { transition: none; } }

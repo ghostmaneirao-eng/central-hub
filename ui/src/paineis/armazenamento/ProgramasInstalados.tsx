@@ -73,7 +73,7 @@ export function ProgramasInstalados() {
       )}
       <div className="arm-topo">
         <h3 className="arm-titulo">
-          Programas instalados {lista && <span className="muted small">{lista.length} · {formatarBytes(totalConhecido)}</span>}
+          {lista ? `${lista.length} programas` : "Programas"} {lista && <span className="muted small">{formatarBytes(totalConhecido)}</span>}
         </h3>
         <div className="otz-progs-ctrl">
           <div className="otz-seg" role="radiogroup" aria-label="Ordenar">
@@ -119,7 +119,7 @@ export function ProgramasInstalados() {
             <motion.div
               key={p.id}
               layout="position"
-              className="arm-prog-item otz-prog-item"
+              className="arm-prog-item otz-prog-item otz-hover-acoes"
               role="listitem"
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0, transition: { duration: 0.22, delay: Math.min(k, 12) * 0.015 } }}

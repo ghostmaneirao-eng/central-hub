@@ -23,7 +23,6 @@
   <nav class="filtros" aria-label="Vistas" id="vistas">
     <button class="pilula" type="button" data-vista="geral" aria-pressed="true">Visão geral</button>
     <button class="pilula" type="button" data-vista="pecas" aria-pressed="false">Peças <em id="n-pecas"></em></button>
-    <button class="pilula" type="button" data-vista="pc3d" aria-pressed="false">PC 3D</button>
     <button class="pilula" type="button" data-vista="vivo" aria-pressed="false">Ao vivo</button>
     <button class="pilula" type="button" data-vista="upgrades" aria-pressed="false">Upgrades <em id="n-upgrades"></em></button>
     <button class="pilula" type="button" data-vista="ideal" aria-pressed="false">Config ideal</button>
@@ -31,32 +30,6 @@
 
   <section class="vista" id="v-geral" aria-live="polite"></section>
   <section class="vista hidden" id="v-pecas"><ul class="lista" id="lista-pecas"></ul></section>
-  <section class="vista hidden" id="v-pc3d">
-    <div class="palco3d fosco" id="palco3d">
-      <div class="p3-topo">
-        <nav class="filtros p3-vistas" aria-label="Câmera">
-          <button class="pilula" type="button" data-cam="setup" aria-pressed="true">Setup</button>
-          <button class="pilula" type="button" data-cam="gabinete" aria-pressed="false">Gabinete</button>
-        </nav>
-        <div class="p3-acoes">
-          <button class="botao" type="button" id="p3-desmontar">Desmontar</button>
-          <button class="botao" type="button" id="p3-montar">Montar</button>
-          <button class="botao primario vidro-azul" type="button" id="p3-passo">Montar passo a passo</button>
-        </div>
-      </div>
-      <p class="p3-passo fosco hidden" id="p3-legenda" role="status"></p>
-      <span class="p3-dica hidden" id="p3-dica" aria-hidden="true"></span>
-      <p class="p3-ajuda mut small" id="p3-ajuda">Arraste para girar · roda do mouse para aproximar · clique numa peça para ver o que é · clique de novo para tirar ou encaixar</p>
-      <div class="carregando" id="p3-carregando"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4M14 2v4M10 18v4M14 18v4M2 10h4M2 14h4M18 10h4M18 14h4"/></svg>Montando o seu PC em 3D…</div>
-    </div>
-    <div class="p3-rodape">
-      <ul class="chips" id="p3-pecas" aria-label="Peças do gabinete"></ul>
-      <div class="p3-extra">
-        <button class="botao" type="button" id="p3-upgrade" aria-pressed="false">Ver com o upgrade</button>
-        <button class="botao" type="button" id="p3-modelos">Meus modelos 3D</button>
-      </div>
-    </div>
-  </section>
   <section class="vista hidden" id="v-vivo">
     <div class="graficos" id="graficos"></div>
     <div class="cartao fosco">

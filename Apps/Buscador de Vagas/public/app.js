@@ -254,13 +254,14 @@ function desenharVazio(lista) {
 function desenharLacunas() {
   const box = $('melhorar');
   box.classList.toggle('hidden', !E.lacunas.length || !E.perfil.temCurriculo);
+  $('melhorar-n').textContent = `· ${E.lacunas.length} ${E.lacunas.length === 1 ? 'habilidade' : 'habilidades'} que faltam`;
   $('lacunas').replaceChildren(...E.lacunas.map((l) => el('li', { class: 'chip' }, l.habilidade, ' ', el('em', {}, `${l.vagas} ${l.vagas === 1 ? 'vaga' : 'vagas'}`))));
 }
 
 function desenharResumo() {
   const r = E.resumo;
   $('resumo').classList.toggle('hidden', !E.vagas.length);
-  for (const id of ['ferramentas', 'atalhos']) $(id).classList.toggle('hidden', !E.vagas.length);
+  for (const id of ['ferramentas']) $(id).classList.toggle('hidden', !E.vagas.length);
   contar($('r-novas'), r.novasHoje);
   contar($('r-combinam'), r.combinam);
   contar($('r-andamento'), r.andamento);
@@ -276,7 +277,7 @@ function desenharEstado() {
   if (E.buscando) frase = 'Buscando na Gupy, Himalayas e We Work Remotely…';
   else if (E.preparando.length) frase = 'Escrevendo currículo e carta…';
   else if (!E.perfil.temCurriculo) frase = 'Falta o seu currículo no perfil';
-  else if (E.ultimaBusca) frase = `${E.vagas.length} vagas · última busca ${new Date(E.ultimaBusca).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  else if (E.ultimaBusca) frase = `Última busca às ${new Date(E.ultimaBusca).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   else frase = `${E.vagas.length} vagas guardadas`;
   if (E.avisos.length && !E.buscando) frase += ` · ${E.avisos.length} site(s) não responderam`;
   $('estado').textContent = frase;

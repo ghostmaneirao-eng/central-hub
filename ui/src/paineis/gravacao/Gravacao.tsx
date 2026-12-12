@@ -1,7 +1,7 @@
 // Bloco da gravacao: timer que conta sozinho entre as leituras do bot, ponto vermelho pulsando,
 // botoes que trocam com movimento e o cartao da ultima gravacao (conferencia + abrir pasta).
 import { AnimatePresence, motion } from "motion/react";
-import { FolderOpen, Pause, Play, Square, Circle } from "lucide-react";
+import { Circle, FolderOpen, Pause, Play, Scissors, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Botao } from "../../ui/Botao";
 import { postar, relogio } from "./bot";
@@ -36,12 +36,6 @@ export function Gravacao({ e, agir }: { e: EstadoBot; agir: (f: () => Promise<un
 
   return (
     <div className="box grav-rec" data-estado={estado}>
-      <div className="box-head">
-        <h3>
-          Gravação
-          {g.ativa && (e.partesAgora ?? 0) > 1 && <span className="chip">parte {e.partesAgora}</span>}
-        </h3>
-      </div>
       {!e.obs ? (
         <p className="muted">O OBS ainda não está conectado ao bot. Abra o OBS e ative o WebSocket (Ferramentas › Configurações do servidor WebSocket).</p>
       ) : (
@@ -50,7 +44,11 @@ export function Gravacao({ e, agir }: { e: EstadoBot; agir: (f: () => Promise<un
             <div className="grav-relogio" aria-live="off">
               <span className="grav-ponto" aria-hidden="true" />
               <span className="grav-tempo">{relogio(ms)}</span>
-              <span className="grav-rotulo">{estado === "parada" ? "pronto para gravar" : estado}</span>
+              <span className="grav-rotulo">
+                {estado === "parada" ? "pronto para gravar" : estado}
+                {g.ativa && (e.partesAgora ?? 0) > 1 ? ` · parte ${e.partesAgora}` : ""}
+                {g.ativa && e.sessao?.ativa ? " · backup das vozes ligado" : ""}
+              </span>
             </div>
             <div className="grav-botoes">
               <AnimatePresence mode="popLayout" initial={false}>
@@ -58,6 +56,13 @@ export function Gravacao({ e, agir }: { e: EstadoBot; agir: (f: () => Promise<un
                   <motion.span key="gravar" layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={MOLA}>
                     <Botao variant="primary" onClick={() => acao("iniciar")}>
                       {ic(Circle)}Gravar
+                    </Botao>
+                  </motion.span>
+                )}
+                {g.ativa && e.fatiar?.ativo && !g.pausada && (
+                  <motion.span key="cortar" layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={MOLA}>
+                    <Botao variant="ghost" onClick={() => agir(() => postar("/api/fatiar/agora", {}))} title="Fecha esta parte e começa a próxima, sem parar de gravar">
+                      {ic(Scissors)}Cortar agora
                     </Botao>
                   </motion.span>
                 )}

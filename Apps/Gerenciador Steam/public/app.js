@@ -31,6 +31,17 @@ function fecharFolha() {
 
 /* ---------- roleta ---------- */
 const jogoPorId = (id) => E.biblioteca.jogos.find((j) => j.appid === id);
+/** Perfil de quem empresta o jogo (Familia Steam); nada para jogo seu. */
+const perfilDono = (j) => (j?.origem === 'familia' ? (j.donos || []).map((s) => E.biblioteca.perfis?.[s]).find(Boolean) || null : null);
+const nomeDono = (j) => perfilDono(j)?.nome || '';
+/** Bolinha com a foto do dono, por cima da capa. Sem foto (perfil nao lido), a inicial; jogo seu: nada. */
+function donoBolinha(j, grande = false) {
+  if (j?.origem !== 'familia') return null;
+  const p = perfilDono(j);
+  const titulo = p?.nome ? `Da Família · de ${p.nome}` : 'Da Família';
+  return el('span', { class: `dono${grande ? ' grande' : ''}`, title: titulo, 'aria-label': titulo },
+    p?.avatar ? el('img', { src: p.avatar, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('b', {}, (p?.nome || 'F').slice(0, 1).toUpperCase()));
+}
 
 function avisos() {
   const b = E.biblioteca;
@@ -103,7 +114,7 @@ function faixaHistorico() {
   return el('section', { class: 'historico', 'aria-label': 'Últimos sorteios' },
     el('h3', {}, 'Últimos sorteios'),
     el('div', { class: 'hist-lista' }, h.map((j, i) => el('button', { class: 'hist-item', type: 'button', title: j.nome, style: `--i:${i}`, onclick: () => { sorteio = { jogo: j, candidatos: quantosEntram() }; vistaRoleta(); } },
-      el('span', { class: 'capa-nome' }, j.nome), imgCapa(j.appid)))));
+      el('span', { class: 'capa-nome' }, j.nome), imgCapa(j.appid), donoBolinha(j)))));
 }
 
 function filtros() {
@@ -122,7 +133,7 @@ function filtros() {
     grupo('Sorteio', 'peso', [['igual', 'Chance igual'], ['esquecidos', 'Favorecer esquecidos']]),
     el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: f.soFavoritos, onchange: (e) => muda('soFavoritos', e.target.checked) }), `Só favoritos (${f.favoritos.length})`),
     el('p', { class: 'mut small' }, `${quantosEntram()} de ${E.biblioteca.jogos.length} jogos na roleta.`),
-    el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: somLigado, onchange: (e) => { somLigado = e.target.checked; localStorage.setItem('gs-som', somLigado ? '1' : '0'); } }), 'Som de estalo ao girar'),
+    el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: somLigado, onchange: (e) => { somLigado = e.target.checked; localStorage.setItem('gs-som', somLigado ? '1' : '0'); } }), 'Som da roleta'),
     fora.length
       ? el('details', { class: 'excluidos' }, el('summary', {}, `${fora.length} tirado(s) por você`),
         el('ul', {}, fora.map((j) => el('li', {}, el('span', {}, j.nome), el('button', { class: 'botao peq', type: 'button', onclick: () => devolver(j.appid) }, 'Devolver')))),
@@ -142,8 +153,8 @@ function vistaRoleta() {
     { class: 'cartao fosco palco-roleta' },
     el('div', { class: 'rolo', id: 'rolo', 'aria-hidden': 'true' }, fita, el('i', { class: 'rolo-mira', id: 'mira' })),
     el('div', { class: 'girar-linha' },
-      el('button', { class: 'botao primario vidro-azul girar', type: 'button', id: 'girar', onclick: girar, 'aria-keyshortcuts': 'Space' }, icone('dado'), rotulo),
-      el('span', { class: 'mut small num', id: 'quantos' }, `${quantosEntram()} jogos podem sair · espaço gira`)),
+      el('button', { class: sorteio?.jogo ? 'botao girar' : 'botao primario vidro-azul girar', type: 'button', id: 'girar', onclick: girar, 'aria-keyshortcuts': 'Space' }, icone('dado'), rotulo),
+      el('span', { class: 'mut small' }, 'ou aperte espaço')),
     el('div', { id: 'resultado', 'aria-live': 'polite' }, sorteio ? resultado(sorteio) : null),
     faixaHistorico(),
   );
@@ -188,7 +199,7 @@ function semVizinhosIguais(ids) {
 }
 function montarFita(fita, ids) {
   fita.style.transition = 'none';
-  fita.replaceChildren(...ids.map((id) => el('div', { class: 'capa' }, el('span', { class: 'capa-nome' }, jogoPorId(id)?.nome || ''), imgCapa(id, { loading: 'eager' }))));
+  fita.replaceChildren(...ids.map((id) => el('div', { class: 'capa' }, el('span', { class: 'capa-nome' }, jogoPorId(id)?.nome || ''), imgCapa(id, { loading: 'eager' }), donoBolinha(jogoPorId(id)))));
 }
 /** Desloca a fita para o meio do cartao `alvo` ficar sob a mira (mede o DOM: nada de conta com larguras). */
 function centrar(fita, alvo, animar, desvio = 0) {
@@ -207,13 +218,13 @@ function resultado({ jogo, candidatos }) {
   const cartao = el(
     'div',
     { class: 'sorteado', style: `--capa: url("${capa(jogo.appid)}")` },
-    imgCapa(jogo.appid, { loading: 'eager' }),
+    el('div', { class: 'sorteado-capa' }, imgCapa(jogo.appid, { loading: 'eager' }), donoBolinha(jogo, true)),
     el(
       'div',
       { class: 'sorteado-texto' },
       el('p', { class: 'rotulo-sorte' }, `Saiu entre ${candidatos} jogos`),
       el('h2', {}, jogo.nome),
-      el('p', { class: 'mut small' }, [horas(jogo.minutos), jogo.ultimo ? `última vez em ${new Date(jogo.ultimo * 1000).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}` : null, jogo.origem === 'familia' ? 'da Família' : null, jogo.instalado ? 'instalado' : 'não instalado'].filter(Boolean).join(' · ')),
+      el('p', { class: 'mut small' }, [horas(jogo.minutos), jogo.ultimo ? `última vez em ${new Date(jogo.ultimo * 1000).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}` : null, jogo.origem === 'familia' ? `da Família${nomeDono(jogo) ? ` · de ${nomeDono(jogo)}` : ''}` : null].filter(Boolean).join(' · ')),
       el(
         'div',
         { class: 'acoes' },
@@ -248,20 +259,65 @@ function comemorar(origem) {
   }
 }
 
-/* som do estalo: opcional e desligado por padrao */
-let somLigado = localStorage.getItem('gs-som') === '1';
+/* som da roleta (sintetizado, sem arquivo): ligado por padrao, desliga nos filtros */
+let somLigado = localStorage.getItem('gs-som') !== '0';
 let audio = null;
-function estalo() {
-  if (!somLigado) return;
+let ruido = null;
+function ctx() {
   audio ??= new AudioContext();
-  const o = audio.createOscillator();
-  const g = audio.createGain();
-  o.frequency.value = 1800;
-  g.gain.setValueAtTime(0.05, audio.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.03);
-  o.connect(g).connect(audio.destination);
-  o.start();
-  o.stop(audio.currentTime + 0.035);
+  if (audio.state === 'suspended') audio.resume();
+  if (!ruido) {
+    ruido = audio.createBuffer(1, Math.round(audio.sampleRate * 0.03), audio.sampleRate);
+    const d = ruido.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+  }
+  return audio;
+}
+/** Estalo da lingueta batendo num pino: ruido curto filtrado + um "toc" grave. vel 0..1 deixa mais agudo e forte. */
+function estalo(vel = 0.5) {
+  if (!somLigado) return;
+  const a = ctx();
+  const t = a.currentTime;
+  const n = a.createBufferSource();
+  n.buffer = ruido;
+  n.playbackRate.value = 0.9 + Math.random() * 0.2;
+  const f = a.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = 2200 + vel * 1800;
+  f.Q.value = 1.2;
+  const g = a.createGain();
+  g.gain.value = 0.18 + vel * 0.17;
+  n.connect(f).connect(g).connect(a.destination);
+  n.start(t);
+  const o = a.createOscillator();
+  const go = a.createGain();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(340 + vel * 120, t);
+  o.frequency.exponentialRampToValueAtTime(140, t + 0.05);
+  go.gain.setValueAtTime(0.09, t);
+  go.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+  o.connect(go).connect(a.destination);
+  o.start(t);
+  o.stop(t + 0.07);
+}
+/** Quando a roleta para: acorde curto subindo (do-mi-sol-do). */
+function somGanhou() {
+  if (!somLigado) return;
+  const a = ctx();
+  const t = a.currentTime + 0.05;
+  [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => {
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.type = 'sine';
+    o.frequency.value = hz;
+    const ini = t + i * 0.07;
+    g.gain.setValueAtTime(0.0001, ini);
+    g.gain.exponentialRampToValueAtTime(0.08, ini + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, ini + 0.9);
+    o.connect(g).connect(a.destination);
+    o.start(ini);
+    o.stop(ini + 1);
+  });
 }
 
 /** Enquanto a fita corre: desfoque proporcional a velocidade e a mira "estala" a cada capa que passa. */
@@ -273,11 +329,13 @@ function acompanharGiro(fita) {
   let ultT = 0;
   let ultIdx = null;
   let vivo = true;
+  let velAgora = 0;
   const quadro = (t) => {
     if (!vivo || !fita.isConnected) return;
     const x = new DOMMatrixReadOnly(getComputedStyle(fita).transform).m41;
     if (ultX !== null) {
       const vel = Math.abs(x - ultX) / Math.max(1, t - ultT); // px por ms
+      velAgora = vel;
       fita.style.setProperty('--blur', `${Math.min(6, vel * 1.6).toFixed(2)}px`);
     }
     const idx = Math.floor((meio - x) / passo);
@@ -285,7 +343,7 @@ function acompanharGiro(fita) {
       mira.classList.remove('estalo');
       void mira.offsetWidth;
       mira.classList.add('estalo');
-      estalo();
+      estalo(Math.min(1, velAgora / 3));
     }
     ultX = x;
     ultT = t;
@@ -326,7 +384,6 @@ async function girar() {
   centrar(fita, fita.children[2], false);
   $('resultado').replaceChildren();
   $('girar-txt').textContent = 'Girando…';
-  $('quantos').textContent = `${r.candidatos} jogos podem sair · espaço gira`;
   void fita.offsetWidth;
   const parar = acompanharGiro(fita);
   const capaW = fita.children[alvoIdx].offsetWidth;
@@ -342,8 +399,10 @@ async function girar() {
     centrar(fita, fita.children[alvoIdx], true); // assenta no centro
     fita.style.transition = 'transform 380ms cubic-bezier(0.23, 1, 0.32, 1)';
     marcar(fita, alvoIdx, true);
+    somGanhou();
     alvo.replaceChildren(resultado(sorteio));
     $('girar-txt').textContent = 'Girar de novo';
+    $('girar').classList.remove('primario', 'vidro-azul'); // a ação principal passa a ser jogar ou baixar
     comemorar(fita.parentElement);
     setTimeout(liberar, 400);
   };

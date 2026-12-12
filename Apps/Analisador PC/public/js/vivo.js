@@ -11,7 +11,7 @@ export const GRAFICOS = [
   { id: 'gpu', nome: 'Placa de vídeo', un: '%', v: (p) => p.gpu?.uso, leg: (p) => (p.gpu ? `${p.gpu.mhz} MHz · ${Math.round(p.gpu.watts)} W de ${Math.round(p.gpu.wattsLimite)} W` : 'sem leitura (driver NVIDIA)') },
   { id: 'ram', nome: 'Memória RAM', un: '%', v: (p) => p.ram, leg: (p) => `${p.ramUsadaGb} GB em uso` },
   { id: 'vram', nome: 'Memória de vídeo', un: '%', v: (p) => (p.gpu ? Math.round((p.gpu.vramUsada / p.gpu.vramTotal) * 100) : null), leg: (p) => (p.gpu ? `${(p.gpu.vramUsada / 1024).toFixed(1)} de ${(p.gpu.vramTotal / 1024).toFixed(0)} GB` : '—') },
-  { id: 'gtemp', nome: 'Temperatura da GPU', un: '°C', max: 100, v: (p) => (p.gpu?.temp == null ? null : Math.round(p.gpu.temp)), leg: (p) => (p.gpu ? `ventoinha ${p.gpu.ventoinha ?? '—'}% · acima de 83 °C ela reduz a velocidade` : '—') },
+  { id: 'gtemp', nome: 'Temperatura da GPU', un: '°C', max: 100, v: (p) => (p.gpu?.temp == null ? null : Math.round(p.gpu.temp)), leg: (p) => (p.gpu ? `ventoinha ${p.gpu.ventoinha ?? '—'}%` : '—') },
   { id: 'ctemp', nome: 'Temperatura da CPU', un: '°C', max: 100, v: (p) => p.cpuTemp, leg: () => 'acima de 85 °C sob carga, vale limpar e trocar a pasta térmica' },
 ];
 
@@ -30,7 +30,7 @@ export function montarVivo() {
       el('canvas', { role: 'img', 'aria-label': `Gráfico de ${g.nome} nos últimos minutos` }),
       el('span', { class: 'legenda' }, ''))));
   const proc = el('div', { class: 'cartao fosco', id: 'processos' },
-    el('div', { class: 'cartao-topo' }, el('h2', {}, 'O que está pesando agora'), el('span', { class: 'mut small' }, 'programas abertos, somados por nome')),
+    el('h2', {}, 'O que está pesando agora'),
     el('div', { class: 'processos' }, el('div', {}, el('h3', {}, 'Processador'), el('ul', { class: 'proc', id: 'proc-cpu' })), el('div', {}, el('h3', {}, 'Memória'), el('ul', { class: 'proc', id: 'proc-mem' }))));
   if (!$('processos')) $('graficos').after(proc);
 }

@@ -3,6 +3,7 @@
 // Pedido (2026-12-10): o Baixar abre uma arvore de opcoes flutuantes (melhor qualidade primeiro); enquanto o
 // link e lido a linha tem um brilho correndo (skeleton) e um link que acabou de chegar brilha uma vez.
 // Pelo teclado os botoes aparecem com o foco (:focus-within); em tela de toque ficam sempre visiveis.
+import { ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -102,8 +103,7 @@ export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, err
     }
   }
   /** A arvore vai para o <body> (a lista rola e cortaria) e abre para cima se nao couber embaixo. */
-  function abrirOuBaixar() {
-    if ((opcoes?.length ?? 0) <= 1 || estado === "erro") return clicarBaixar(opcoes?.[0]?.formato);
+  function abrirArvore() {
     const r = raiz.current?.getBoundingClientRect();
     if (r) {
       const alto = (opcoes?.length ?? 0) * 58 + 16;
@@ -170,10 +170,18 @@ export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, err
         {temAcoes && (
           <div className="vr-hover" role="group" aria-label={`Ações para ${titulo}`}>
             {podeBaixar && (
-              <button className="vr-btn principal" onClick={abrirOuBaixar} aria-expanded={(opcoes?.length ?? 0) > 1 ? arvore : undefined} aria-haspopup={(opcoes?.length ?? 0) > 1 ? "menu" : undefined}>
-                <Desenho name="down" size={16} stroke={2} />
-                {estado === "erro" ? "Tentar de novo" : "Baixar"}
-              </button>
+              // botao dividido: o clique baixa ja na melhor qualidade (1 clique); a seta abre os outros formatos
+              <span className="vr-split">
+                <button className="vr-btn principal" onClick={() => clicarBaixar(opcoes?.[0]?.formato)} title={opcoes?.[0]?.dica}>
+                  <Desenho name={estado === "erro" ? "refresh" : "down"} size={16} stroke={1.8} />
+                  {estado === "erro" ? "Tentar de novo" : "Baixar"}
+                </button>
+                {(opcoes?.length ?? 0) > 1 && estado !== "erro" && (
+                  <button className="vr-btn principal seta" onClick={abrirArvore} aria-label="Outros formatos" title="Outros formatos" aria-expanded={arvore} aria-haspopup="menu">
+                    <ChevronDown size={16} strokeWidth={1.8} aria-hidden="true" />
+                  </button>
+                )}
+              </span>
             )}
             {emAndamento && cancelar && (
               <button className="vr-btn" onClick={cancelar}>

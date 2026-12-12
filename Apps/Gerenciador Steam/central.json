@@ -18,7 +18,7 @@
   "optional": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
   "keep": ["Node.js (compartilhado)", "dados/ (sua chave da Steam e a lista de jogos)"],
   "pacote": {
-    "versao": "2.4.0",
+    "versao": "2.6.0",
     "requer": ["node>=20"],
     "instalar": [],
     "ignorar": ["test", "dados"],

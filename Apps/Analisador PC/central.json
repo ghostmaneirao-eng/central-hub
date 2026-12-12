@@ -18,7 +18,7 @@
   "optional": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
   "keep": ["Node.js (compartilhado)", "dados/ (seu perfil e os preços atualizados)"],
   "pacote": {
-    "versao": "1.4.0",
+    "versao": "1.6.0",
     "requer": ["node>=20"],
     "instalar": [],
     "ignorar": ["test", "tools", "dados"],

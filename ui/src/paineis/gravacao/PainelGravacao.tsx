@@ -57,6 +57,7 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
   const [estado, setEstado] = useState<EstadoBot | "off" | null>(null);
   const [erro, setErro] = useState("");
   const [abrirOpcoes, setAbrirOpcoes] = useState(false);
+  const [verTodos, setVerTodos] = useState(false);
   const montado = useRef(true);
 
   useEffect(() => {
@@ -150,7 +151,7 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
             </Botao>
           )}
           {(running || on) && (
-            <Botao variant="danger" size="sm" onClick={onStop} title="Desliga o bot de faixas. Discord e OBS continuam abertos.">
+            <Botao variant="ghost" size="sm" className="grav-perigo" onClick={onStop} title="Desliga o bot de faixas. Discord e OBS continuam abertos.">
               Parar o bot
             </Botao>
           )}
@@ -200,7 +201,7 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
         <>
           <div className="grav-alertas" role="alert">
             <AnimatePresence initial={false}>
-              {alertas.map((a) => (
+              {alertas.slice(0, verTodos ? alertas.length : 1).map((a, i) => (
                 <motion.div
                   key={a.chave}
                   layout
@@ -211,6 +212,11 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
                 >
                   <span>{a.msg}</span>
+                  {i === 0 && alertas.length > 1 && (
+                    <Botao variant="ghost" size="sm" aria-expanded={verTodos} onClick={() => setVerTodos((v) => !v)}>
+                      {verTodos ? "Menos" : `+${alertas.length - 1}`}
+                    </Botao>
+                  )}
                   <Botao variant="ghost" size="sm" onClick={() => fazer(() => postar("/api/alerta", { chave: a.chave }))}>
                     Dispensar
                   </Botao>
@@ -225,21 +231,15 @@ export function PainelGravacao({ running, onStart, onStop }: { running: boolean;
 
           {e.fatiar && <Fatiar f={e.fatiar} post={postar} agir={fazer} />}
 
-          {e.sessao?.ativa && (
-            <motion.div className="box" {...ENTRAR}>
-              <div className="box-head">
-                <h3>
-                  Backup do Discord <span className="chip ok">gravando</span>
-                </h3>
-              </div>
-              <p className="muted grav-hint">O bot grava cada voz em WAV desde o início da gravação. Ao parar, ele confere o vídeo e o log: se estiver tudo certo, apaga o backup; se não, mantém.</p>
+          {e.sessao?.ativa && ((e.sessao.extras?.length ?? 0) > 0 || (e.sessao.graves ?? 0) > 0) && (
+            <motion.p className="muted grav-hint grav-backup" {...ENTRAR}>
               {e.sessao.extras && e.sessao.extras.length > 0 && (
-                <p className="grav-hint">
-                  Só em arquivo WAV (não cabem nas faixas do OBS): <b>{e.sessao.extras.join(", ")}</b>.
-                </p>
+                <>
+                  Só no backup em WAV (não cabem nas faixas do OBS): <b>{e.sessao.extras.join(", ")}</b>.{" "}
+                </>
               )}
-              {(e.sessao.graves ?? 0) > 0 && <p className="err">{e.sessao.graves} ocorrência(s) registrada(s) nesta gravação: o backup será mantido.</p>}
-            </motion.div>
+              {(e.sessao.graves ?? 0) > 0 && <span className="err-txt">{e.sessao.graves} ocorrência(s) nesta gravação: o backup será mantido.</span>}
+            </motion.p>
           )}
 
           <motion.div {...ENTRAR}>

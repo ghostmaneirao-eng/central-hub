@@ -1,8 +1,7 @@
 // Monitor do PC: pagina. Estado de /api/estado; graficos de /api/ao-vivo a cada 2 s.
-// Os modulos ficam em js/: comum (estado e DOM), vistas, vivo, pc3d-ui e acoes.
+// Os modulos ficam em js/: comum (estado e DOM), vistas, vivo e acoes.
 import { $, el, fecharFolha } from './js/comum.js';
 import { atualizarPrecos, aoVivo, carregar, lacoProcessos, moverIndicador, perfil, reler, rodarTestes, trocarVista } from './js/acoes.js';
-import { ligarPc3d } from './js/pc3d-ui.js';
 import { desenharVivo, montarVivo } from './js/vivo.js';
 
 function nomeSurgindo() {
@@ -12,7 +11,6 @@ function nomeSurgindo() {
 
 nomeSurgindo();
 montarVivo();
-ligarPc3d();
 for (const b of document.querySelectorAll('[data-vista]')) b.addEventListener('click', () => trocarVista(b.dataset.vista));
 $('b-testes').addEventListener('click', () => {
   trocarVista('vivo');

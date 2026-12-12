@@ -84,7 +84,7 @@ export function instalador(jogo, { aoTerminar } = {}) {
         if (!caixaLista.isConnected && caixaLista.parentNode) return;
         const total = jogos.reduce((a, j) => a + j.tamanho, 0);
         caixaLista.replaceChildren(
-          el('div', { class: 'ssd-jogos-topo' }, el('h4', {}, `Instalados no ${caminho.slice(0, 2)}`), el('span', { class: 'mut small num' }, jogos.length ? `${jogos.length} jogo(s) · ${gb(total)}` : '')),
+          el('div', { class: 'ssd-jogos-topo' }, el('h4', {}, `Instalados no ${caminho.slice(0, 2)}`), el('span', { class: 'mut small num' }, jogos.length ? `${gb(total)} ocupados` : '')),
           jogos.length ? el('ul', {}, jogos.map((j, i) => linhaJogo(j, i))) : el('p', { class: 'mut small' }, 'Nenhum jogo instalado aqui.'),
         );
       })

@@ -133,7 +133,11 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
       const meusIds = new Set(meus.map((j) => j.appid));
       soLocais = locais.filter((j) => !meusIds.has(j.appid)).length;
     } else ({ jogos, incerta } = juntarLocal(meus, familia.grupo ? familia.jogos : null, new Set(), base.steamid));
-    armazem.gravar('biblioteca.json', { jogos, atualizado: Date.now(), fonte, erroApi, soLocais, origemIncerta: incerta, familia: { grupo: familia.grupo ? String(familia.grupo) : null, jogos: familia.jogos.length, erro: familia.erro, ativa: Boolean(c.familia?.token) } });
+    // foto e nome de quem empresta cada jogo da Familia (falhar aqui so tira as bolinhas)
+    const donos = [...new Set(jogos.filter((j) => j.origem === 'familia').flatMap((j) => j.donos || []))];
+    let perfis = biblioteca().perfis || {};
+    if (donos.length && steam.perfis) perfis = await steam.perfis({ chave: base.chave, token: c.familia?.token, steamids: donos, fetchImpl }).catch((e) => { log('Perfis da Família: ' + e.message, 'warn'); return perfis; });
+    armazem.gravar('biblioteca.json', { perfis, jogos, atualizado: Date.now(), fonte, erroApi, soLocais, origemIncerta: incerta, familia: { grupo: familia.grupo ? String(familia.grupo) : null, jogos: familia.jogos.length, erro: familia.erro, ativa: Boolean(c.familia?.token) } });
   }
 
   async function api(req, res, rota) {

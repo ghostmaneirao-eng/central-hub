@@ -169,7 +169,7 @@ export function PainelAeWhisper({ onStart }: { hue: number; onStart: () => void 
           {aba === "aprendizado" && (
             <div className="box">
               <div className="box-head">
-                <h3>Correções aprendidas {!aprendendo && <span className="chip">desligado</span>}</h3>
+                <h3>{regras ? `${regras.length} ${regras.length === 1 ? "correção" : "correções"}` : "Correções"} {!aprendendo && <span className="chip">desligado</span>}</h3>
                 <div className="search small">
                   {Icone.search}
                   <input placeholder="Buscar palavra" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -179,7 +179,7 @@ export function PainelAeWhisper({ onStart }: { hue: number; onStart: () => void 
                 <div className="sk block" />
               ) : (
                 <div ref={listaRegras} className="rules">
-                  {achadas.length === 0 && <p className="muted center pad">{regras.length ? "Nada encontrado." : "Nenhuma correção aprendida ainda."}</p>}
+                  {achadas.length === 0 && <p className="muted center pad">{regras.length ? "Nada encontrado." : "Corrija uma palavra no editor de um vídeo: a troca aparece aqui e vale nas próximas transcrições."}</p>}
                   {achadas.map((r) => (
                     <div key={`${r.de}|${r.para}|${r.antes}|${r.depois}`} className={`rule${r.ativa ? " on" : ""}`}>
                       <div className="pair">

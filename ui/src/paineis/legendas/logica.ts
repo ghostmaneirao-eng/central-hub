@@ -63,6 +63,16 @@ export function assinaturaDoQuadro(leg: Legendas, t: number): string {
   return partes.join("|");
 }
 
+/** Nome de cada etapa do servidor, igual na fila e no editor. */
+export const NOME_ETAPA: Record<string, string> = {
+  "medindo o video": "Lendo o vídeo",
+  "lendo as cores": "Lendo as cores",
+  convertendo: "Extraindo o áudio",
+  transcrevendo: "Transcrevendo",
+  alinhando: "Acertando os tempos",
+  finalizando: "Medindo a ênfase",
+  "montando legendas": "Montando as legendas",
+};
 export const ETAPAS_ORDEM = ["medindo o video", "lendo as cores", "convertendo", "transcrevendo", "alinhando", "finalizando", "montando legendas"];
 /** 0..1 para o anel da miniatura (na fila = 0). */
 export function progressoDaEtapa(status: string, etapa?: string | null): number {

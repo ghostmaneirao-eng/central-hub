@@ -57,3 +57,13 @@ export async function jogosDaFamilia({ token, steamid, fetchImpl = fetch }) {
     jogos: apps.map((a) => ({ appid: a.appid, nome: a.name || `App ${a.appid}`, donos: (a.owner_steamids || []).map(String), minutos: Math.round((a.rt_playtime || 0) / 60), ultimo: a.rt_last_played || 0 })),
   };
 }
+
+/** Nome e foto de quem e dono dos jogos da Familia (GetPlayerSummaries: chave ou token, ate 100 por vez). */
+export async function perfis({ chave, token, steamids = [], fetchImpl = fetch }) {
+  const ids = [...new Set(steamids.map(String))].filter((s) => /^\d{17}$/.test(s)).slice(0, 100);
+  if (!ids.length || (!chave && !token)) return {};
+  const j = await pedir(fetchImpl, url(`${API}/ISteamUser/GetPlayerSummaries/v2/`, { key: chave || undefined, access_token: chave ? undefined : token, steamids: ids.join(',') }), 'perfis da família');
+  const saida = {};
+  for (const p of j?.response?.players || []) saida[String(p.steamid)] = { nome: p.personaname || '', avatar: p.avatarmedium || p.avatarfull || p.avatar || null };
+  return saida;
+}

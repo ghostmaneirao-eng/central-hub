@@ -3,13 +3,14 @@
 // quando videos ficam prontos a miniatura pulsa e um aviso oferece abrir o primeiro.
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
+import { RotateCw, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EXT_VIDEO, ehVideo, receberVideos } from "../../lib/soltarVideos";
 import { servidor, URL_SERVIDOR } from "../aewhisper/servidor";
 import "./legendas.css";
 import { LegendarVideo, type Efeito } from "./LegendarVideo";
-import { ordenarEfeitos, preferencias, progressoDaEtapa } from "./logica";
+import { NOME_ETAPA, ordenarEfeitos, preferencias, progressoDaEtapa } from "./logica";
 import { PreviaEstilo } from "./PreviaEstilo";
 
 export interface ItemFila {
@@ -37,19 +38,10 @@ export interface EstadoServidor {
   erro?: string | null;
 }
 
-const ETAPA: Record<string, string> = {
-  "medindo o video": "Lendo o vídeo",
-  "lendo as cores": "Lendo as cores",
-  convertendo: "Extraindo o áudio",
-  transcrevendo: "Transcrevendo",
-  alinhando: "Acertando os tempos",
-  finalizando: "Medindo a ênfase",
-  "montando legendas": "Montando as legendas",
-};
 
 export function rotuloStatus(i: ItemFila): string {
   if (i.status === "queued") return "Na fila";
-  if (i.status === "running") return ETAPA[i.etapa ?? ""] ?? "Começando";
+  if (i.status === "running") return NOME_ETAPA[i.etapa ?? ""] ?? "Começando";
   if (i.status === "error") return "Falhou";
   if (i.status === "done") return i.editado ? "Pronto · editado" : "Pronto";
   if (i.status === "cancelled") return "Cancelado";
@@ -101,10 +93,10 @@ export function FilaLegendas({ servidorEstado }: { servidorEstado?: EstadoServid
   const ler = useCallback(async () => {
     try {
       // o servidor so manda a lista quando ela mudou (versao = resumo do que ele tem)
-      const r = await servidor<{ versao: string; igual?: boolean; itens?: ItemFila[] }>("GET", `/legendas/fila?desde=${versao.current}`);
+      const r = await servidor<{ versao: string; igual?: boolean; itens?: ItemFila[] }>("GET", versao.current ? `/legendas/fila?desde=${versao.current}` : "/legendas/fila");
       setSemServidor("");
       if (r.igual || !r.itens) return null;
-      versao.current = r.versao;
+      versao.current = r.versao ?? "";
       // quem acabou de ficar pronto ganha o pulso e entra no aviso
       const novos = r.itens.filter((i) => i.status === "done" && statusAnt.current.has(i.id) && statusAnt.current.get(i.id) !== "done").map((i) => i.id);
       statusAnt.current = new Map(r.itens.map((i) => [i.id, i.status]));
@@ -406,12 +398,12 @@ export function FilaLegendas({ servidorEstado }: { servidorEstado?: EstadoServid
                       <div className="legf-acoes">
                         {i.status === "error" && (
                           <button className="leg-acao" onClick={() => repetir(i)} aria-label={`Tentar de novo ${i.nome}`} title="Tentar de novo">
-                            ↻
+                            <RotateCw size={16} strokeWidth={1.8} />
                           </button>
                         )}
                         {i.status !== "running" && (
                           <button className="leg-acao" onClick={() => remover(i)} aria-label={`Tirar ${i.nome} da fila`} title="Tirar da fila">
-                            ×
+                            <X size={16} strokeWidth={1.8} />
                           </button>
                         )}
                       </div>

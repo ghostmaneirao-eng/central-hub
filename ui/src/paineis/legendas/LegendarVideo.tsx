@@ -1,6 +1,7 @@
 // Editor de um video da fila: previa animada sobre o video, estilo (com previa ao passar o mouse e
 // favoritos), cores, idioma, correcao palavra a palavra + linha do tempo, e a saida: MP4 legendado em
 // qualquer formato e a legenda em arquivo (.srt/.vtt/.ass). As partes com estado estao em useEditor.ts.
+import { ArrowLeft, Star } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Botao } from "../../ui/Botao";
@@ -8,20 +9,11 @@ import { servidor, URL_SERVIDOR } from "../aewhisper/servidor";
 import { Correcao } from "./Correcao";
 import { exportarVideo, FORMATOS, mostrarNaPasta, salvarLegenda, type Formato, type FormatoLegenda } from "./exportarVideo";
 import { LinhaDoTempo } from "./LinhaDoTempo";
-import { ordenarEfeitos, preferencias } from "./logica";
+import { NOME_ETAPA, ordenarEfeitos, preferencias } from "./logica";
 import { PreviaEstilo } from "./PreviaEstilo";
 import { carregarFontes } from "./render";
 import { useEdicao, useJob, usePrevia } from "./useEditor";
 
-const ETAPAS: Record<string, string> = {
-  "medindo o video": "Lendo o vídeo",
-  convertendo: "Extraindo o áudio",
-  transcrevendo: "Transcrevendo",
-  alinhando: "Acertando o tempo de cada palavra",
-  finalizando: "Medindo a ênfase",
-  "lendo as cores": "Lendo as cores do vídeo",
-  "montando legendas": "Montando as legendas",
-};
 const IDIOMAS: [string, string][] = [
   ["auto", "Automático"], ["pt", "Português"], ["en", "Inglês"], ["es", "Espanhol"], ["fr", "Francês"],
   ["it", "Italiano"], ["de", "Alemão"], ["ja", "Japonês"],
@@ -145,8 +137,11 @@ export function LegendarVideo({ jobId, nome, efeitos, onVoltar, onRefeito }: Pro
     }
   };
 
-  const etapa = job && job.status !== "done" ? (ETAPAS[job.etapa ?? ""] ?? (job.status === "queued" ? "Na fila" : "Preparando")) : "";
+  const etapa = job && job.status !== "done" ? (NOME_ETAPA[job.etapa ?? ""] ?? (job.status === "queued" ? "Na fila" : "Preparando")) : "";
   const check = ed.legendas?.layout_check;
+  const avisos = check
+    ? [...(check.face_overlap ? ["Uma legenda passou por cima do rosto."] : []), ...(check.safe_area_violation ? ["Uma legenda saiu da área segura."] : []), ...check.warnings]
+    : [];
   const proporcao = ed.legendas ? `${ed.legendas.video.width} / ${ed.legendas.video.height}` : "9 / 16";
   const lingua = job?.result?.transcription?.language;
   const erro = erroJob || ed.erro;
@@ -158,7 +153,8 @@ export function LegendarVideo({ jobId, nome, efeitos, onVoltar, onRefeito }: Pro
       <div className="leg-lado">
         <div className="leg-topo">
           <Botao variant="ghost" onClick={onVoltar} aria-label="Voltar para a fila (Esc)">
-            ← Fila
+            <ArrowLeft size={16} strokeWidth={1.8} />
+            Fila
           </Botao>
           <p className="leg-arquivo" title={nome}>
             {nome}
@@ -200,7 +196,7 @@ export function LegendarVideo({ jobId, nome, efeitos, onVoltar, onRefeito }: Pro
                     title={fav ? "Favorito (aparece primeiro)" : "Favoritar"}
                     onClick={() => alternarFavorito(e.id)}
                   >
-                    ★
+                    <Star size={14} strokeWidth={1.8} fill={fav ? "currentColor" : "none"} />
                   </button>
                 </div>
               );
@@ -268,7 +264,7 @@ export function LegendarVideo({ jobId, nome, efeitos, onVoltar, onRefeito }: Pro
         )}
 
         {ed.palavras.length > 0 && (
-          <Botao variant={corrigir ? "primary" : "secondary"} onClick={() => setCorrigir((c) => !c)}>
+          <Botao variant="secondary" aria-pressed={corrigir} onClick={() => setCorrigir((c) => !c)}>
             {corrigir ? "Fechar correção" : `Corrigir palavras (${ed.palavras.length})`}
           </Botao>
         )}
@@ -308,7 +304,7 @@ export function LegendarVideo({ jobId, nome, efeitos, onVoltar, onRefeito }: Pro
                   </span>
                   {saida.ensinadas > 0 && <span className="leg-dica">{saida.ensinadas} correção(ões) foram para o Aprendizado</span>}
                   <div className="leg-linha-acoes">
-                    <Botao variant="primary" size="sm" onClick={() => mostrarNaPasta(saida.arquivo).catch((e) => ed.setErro(String(e)))}>
+                    <Botao variant="secondary" size="sm" onClick={() => mostrarNaPasta(saida.arquivo).catch((e) => ed.setErro(String(e)))}>
                       Mostrar na pasta
                     </Botao>
                     <Botao variant="ghost" size="sm" onClick={() => setSaida({ fase: "parado" })}>
@@ -348,14 +344,17 @@ export function LegendarVideo({ jobId, nome, efeitos, onVoltar, onRefeito }: Pro
           </p>
         )}
         {erro && <p className="err">{erro}</p>}
-        {check && (check.warnings.length > 0 || check.face_overlap || check.safe_area_violation) && (
-          <ul className="leg-avisos">
-            {check.face_overlap && <li>Uma legenda passou por cima do rosto.</li>}
-            {check.safe_area_violation && <li>Uma legenda saiu da área segura.</li>}
-            {check.warnings.map((a) => (
-              <li key={a}>{a}</li>
-            ))}
-          </ul>
+        {avisos.length > 0 && (
+          <details className="leg-avisos-grupo">
+            <summary>
+              {avisos.length === 1 ? "1 aviso" : `${avisos.length} avisos`} sobre a posição da legenda
+            </summary>
+            <ul>
+              {avisos.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+          </details>
         )}
       </div>
 

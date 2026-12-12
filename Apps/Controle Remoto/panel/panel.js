@@ -53,17 +53,17 @@ function renderDevices() {
     let el = list.querySelector(`[data-id="${d.id}"]`);
     if (!el) {
       el = document.createElement('li'); el.className = 'dev'; el.dataset.id = d.id;
-      el.innerHTML = '<span class="ico"></span><b></b><small></small><button class="x" type="button" title="Remover este aparelho" aria-label="Remover">✕</button>';
+      el.innerHTML = '<span class="ico"></span><b></b><small></small><button class="x" type="button" title="Remover este aparelho" aria-label="Remover"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>';
       const x = el.querySelector('.x'); let armT;
       x.onclick = async () => {
-        if (!x.classList.contains('arm')) { x.classList.add('arm'); x.textContent = 'Remover?'; x.style.padding = '0 8px'; armT = setTimeout(() => { x.classList.remove('arm'); x.textContent = '✕'; x.style.cssText = ''; }, 2600); return; }
+        if (!x.classList.contains('arm')) { x.classList.add('arm'); x.textContent = 'Remover?'; x.style.padding = '0 8px'; armT = setTimeout(() => { x.classList.remove('arm'); x.innerHTML = '<svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>'; x.style.cssText = ''; }, 2600); return; }
         clearTimeout(armT); await api.post('/api/revoke', { id: d.id }); toast(`${d.name} removido`); poll();
       };
       list.prepend(el);
     }
     el.classList.toggle('on', d.online);
     el.querySelector('b').textContent = d.name;
-    el.querySelector('small').textContent = d.online ? 'conectado' : ago(d.lastSeen);
+    el.querySelector('small').textContent = d.online ? '' : ago(d.lastSeen);
   }
 }
 

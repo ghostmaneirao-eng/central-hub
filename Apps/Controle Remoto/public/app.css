@@ -60,7 +60,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #voiceBar{position:absolute;left:var(--e5);right:var(--e5);bottom:var(--e5);background:var(--surface2);border:1px solid var(--acc);border-radius:var(--r-lg);padding:var(--e3) var(--e4);display:flex;align-items:center;gap:var(--e3);pointer-events:none;z-index:3}
 #voiceBar.is-open{pointer-events:auto}
 #voiceBar .pulse{width:12px;height:12px;border-radius:50%;background:var(--bad);flex:none;animation:pulse 1.2s infinite}
-#voiceText{font-size:15px;line-height:1.35;max-height:4.1em;overflow:hidden}
+#voiceText{font-size:14px;line-height:1.35;max-height:4.1em;overflow:hidden}
 @keyframes pulse{50%{box-shadow:0 0 0 8px rgba(255,90,82,.18)}}
 
 /* ===== dock ===== */
@@ -98,7 +98,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* escrever */
 #hist{display:flex;gap:var(--e1);overflow-x:auto;min-height:0;scrollbar-width:none}
 #hist span{flex:none;max-width:70%;font-size:12px;color:var(--mut);background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:2px var(--e2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:entrar 260ms var(--ease-out)}
-#live{width:100%;flex:1;min-height:56px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--e3) var(--e4);font-size:17px;font-family:inherit;resize:none;user-select:text;-webkit-user-select:text;transition:border-color var(--d-medio)}
+#live{width:100%;flex:1;min-height:56px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--e3) var(--e4);font-size:16px;font-family:inherit;resize:none;user-select:text;-webkit-user-select:text;transition:border-color var(--d-medio)}
 #live:focus{outline:none;border-color:var(--acc)}
 #trio{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--e2)}
 #trio .b{min-height:48px;flex-direction:row;gap:var(--e2);border-radius:999px}
@@ -119,7 +119,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chip .ic{width:22px;height:22px}
 .chip:active{transform:scale(.95)}
 .chip.sel{border-color:var(--acc);background:rgba(47,111,235,.14)}
-.chip small{color:var(--mut);font-size:11px}
+.chip small{color:var(--mut);font-size:12px}
 .chip.danger{color:#ffb4ae}
 .chip.wide{width:100%;flex-direction:row;justify-content:center;margin-top:var(--e2)}
 .chip[hidden]{display:none}
@@ -128,15 +128,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 .estrela.on{color:var(--warn)}.estrela.on .ic{fill:currentColor}
 .busca{display:flex;align-items:center;gap:var(--e2);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-md);padding:0 var(--e3);margin-bottom:var(--e2)}
 .busca .ic{width:16px;height:16px;color:var(--mut)}
-.busca input{flex:1;min-height:40px;background:none;border:0;color:var(--fg);font:inherit;font-size:15px;outline:none;user-select:text;-webkit-user-select:text}
+.busca input{flex:1;min-height:40px;background:none;border:0;color:var(--fg);font:inherit;font-size:14px;outline:none;user-select:text;-webkit-user-select:text}
 /* segurar para confirmar: anel que enche */
 [data-hold]::after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:var(--bad);transform:scaleX(0);transform-origin:left}
 [data-hold].enchendo::after{transform:scaleX(1);transition:transform 800ms linear}
-.set{display:flex;align-items:center;gap:var(--e3);padding:var(--e3) 0;border-bottom:1px solid var(--line);font-size:15px}
+.set{display:flex;align-items:center;gap:var(--e3);padding:var(--e3) 0;border-bottom:1px solid var(--line);font-size:14px}
 .set:last-of-type{border-bottom:0}
 .set .l{flex:1}
 .set small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
-input[type=range]{width:150px;accent-color:var(--acc)}
+input[type=range]{width:160px;accent-color:var(--acc)}
 .note{font-size:12px;color:var(--mut);line-height:1.5;margin:var(--e2) 0 0}
 .note.warn{color:#ffc56b}
 
@@ -208,14 +208,14 @@ input[type=range]{width:150px;accent-color:var(--acc)}
 /* trackpad: sem borda, brilho no dedo; a faixa de rolar sai (2 dedos rolam) */
 #scroll{display:none}
 #padWrap{padding:0 var(--e3) var(--e2)}
-#surface{border:0;border-radius:28px;background:var(--surface);color:var(--dim);font-size:13px}
+#surface{border:0;border-radius:var(--r-xl);background:var(--surface);color:var(--dim);font-size:13px}
 #surface::before{content:"";position:absolute;left:var(--gx,50%);top:var(--gy,50%);width:220px;height:220px;margin:-110px 0 0 -110px;border-radius:50%;background:radial-gradient(circle,var(--modo-fundo),transparent 65%);opacity:0;transition:opacity 300ms;pointer-events:none}
 #surface.tocando::before{opacity:1}
 #surface.drag{box-shadow:inset 0 0 0 2px var(--modo)}
 .rastro,.onda{border-color:var(--modo)}.rastro{background:var(--modo)}
 /* dock: sem gaveta; paineis soltos e a barra de baixo vira pilula flutuante */
 #dock{background:transparent;border:0;padding:var(--e2) var(--e4) var(--e3);gap:var(--e3)}
-.b{background:var(--surface);border-color:transparent;border-radius:18px}
+.b{background:var(--surface);border-color:transparent;border-radius:var(--r-lg)}
 .b:active,.b.hold{border-color:var(--modo);background:var(--surface2)}
 .b.acc{background:var(--modo);border-color:var(--modo)}
 #trio{display:flex;justify-content:center;gap:var(--e2);width:max-content;margin:0 auto;padding:6px;border-radius:999px;background:rgba(35,35,40,.92);border:1px solid var(--line2)}
@@ -229,12 +229,15 @@ input[type=range]{width:150px;accent-color:var(--acc)}
 .row.tri .b .ic{width:28px;height:28px}
 .row.tri .b.acc{width:72px;height:72px;min-height:72px;border-radius:50%;background:#fff;color:#111;border:0;justify-self:center}
 .row.tri .b.acc .ic{width:30px;height:30px}
-.np{justify-content:center;font-size:15px;color:var(--fg)}
+.np{justify-content:center;font-size:14px;color:var(--fg)}
 .np .ic{color:var(--modo)}
 .vol-barra{height:10px;border:0;background:rgba(255,255,255,.12);align-self:center}
 .vol-barra i{background:var(--modo)}
 .vol-barra b{position:static;display:none}
 .vol .b{background:transparent}
-.sheet{border-radius:28px 28px 0 0}
-.chip{background:var(--surface2);border-color:transparent;border-radius:18px}
+.sheet{border-radius:var(--r-xl) 28px 0 0}
+.chip{background:var(--surface2);border-color:transparent;border-radius:var(--r-lg)}
 .chip.sel{border-color:var(--modo)}
+
+/* v2: foco visivel e pressionar padrao */
+.b:focus-visible,.chip:focus-visible,.ibtn:focus-visible,#modePill:focus-visible{outline:2px solid var(--acc-txt);outline-offset:2px}

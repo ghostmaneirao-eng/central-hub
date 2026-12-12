@@ -402,7 +402,13 @@ export function AnaliseDoDisco() {
           {atual === raiz && sugestoes.length > 0 && (
             <Cartao as="section" className="arm-sug otz-sug" aria-label="Sugestões">
               <h3 className="arm-titulo">
-                Dá para liberar até <b className="otz-destaque">{formatarBytes(sugestoes.reduce((s, x) => s + x.tamanho, 0))}</b>{" "}
+                {sugestoes.length > 1 ? (
+                  <>
+                    Dá para liberar até <b className="otz-destaque">{formatarBytes(sugestoes.reduce((s, x) => s + x.tamanho, 0))}</b>
+                  </>
+                ) : (
+                  "Dá para liberar"
+                )}{" "}
                 <span className="muted small">em lugares que costumam acumular espaço</span>
               </h3>
               {sugestoes.map((s) => (
@@ -433,7 +439,7 @@ export function AnaliseDoDisco() {
             <h3 className="arm-titulo">
               Pastas{categoria != null && <span className="muted small"> · só {CATEGORIAS[categoria].toLowerCase()}</span>}{" "}
               <span className="muted small">
-                {formatarBytes(conteudo.tamanho)} · {conteudo.arquivos.toLocaleString("pt-BR")} arquivos · clique para entrar
+                {conteudo.arquivos.toLocaleString("pt-BR")} arquivos · clique para entrar
               </span>
             </h3>
             <Mapa blocos={conteudo.pastas} categoria={categoria} onEntrar={entrar} />
@@ -457,7 +463,7 @@ export function AnaliseDoDisco() {
             {grandes.slice(0, 40).map((a, k) => {
               const nome = a.caminho.split(/[\\/]/).pop();
               return (
-                <motion.div key={a.caminho} className="arm-item" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: Math.min(k, 10) * 0.02 }}>
+                <motion.div key={a.caminho} className="arm-item otz-hover-acoes" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, delay: Math.min(k, 10) * 0.02 }}>
                   <div className="arm-nav arm-arq">
                     <span className="arm-nome" title={a.caminho}>
                       {nome}

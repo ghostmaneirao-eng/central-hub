@@ -40,9 +40,9 @@
     <label class="campo-busca">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       <input id="busca" type="search" placeholder="Buscar cargo, empresa ou cidade" aria-label="Buscar nas vagas" autocomplete="off">
-      <kbd aria-hidden="true">/</kbd>
+      <kbd title="Atalhos: / busca · J K andam · Enter abre · S salva · D descarta" aria-hidden="true">/</kbd>
     </label>
-    <label class="ordem"><span class="mut small">Ordem</span>
+    <label class="ordem">
       <select id="ordem" aria-label="Ordenar vagas">
         <option value="nota">Combina mais</option>
         <option value="recentes">Mais recentes</option>
@@ -50,13 +50,12 @@
       </select>
     </label>
   </div>
-  <p class="atalhos mut small hidden" id="atalhos" aria-hidden="true"><kbd>J</kbd><kbd>K</kbd> andar · <kbd>Enter</kbd> abrir · <kbd>S</kbd> salvar · <kbd>D</kbd> descartar</p>
 
-  <section class="melhorar fosco hidden" id="melhorar" aria-labelledby="melhorar-t">
-    <h2 id="melhorar-t">Para ir melhor</h2>
+  <details class="melhorar fosco hidden" id="melhorar">
+    <summary><b>Para ir melhor</b> <span class="mut" id="melhorar-n"></span></summary>
     <p class="mut small">O que as vagas que combinam com você mais pedem e ainda não está no seu currículo.</p>
     <ul class="chips" id="lacunas"></ul>
-  </section>
+  </details>
 
   <ul class="lista" id="lista" aria-live="polite"></ul>
   <div class="vazio hidden" id="vazio"></div>
