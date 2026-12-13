@@ -3,6 +3,7 @@
 import { entregarVideos, temReceptor } from "./lib/soltarVideos";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { chamar } from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
@@ -168,6 +169,19 @@ export default function App() {
   const folhaAberta = useCallback(() => !!folhaRef.current, []);
   const { projetos, tamanhos, ativosFora, salvar, medir, atual } = useBiblioteca({ avisar, instalar, folhaAberta });
 
+  // X: a Central encolhe subindo ate o topo da tela e vira a barra (sem fechar; continua na bandeja)
+  const fecharParaBarra = useCallback(() => {
+    const html = document.documentElement;
+    if (html.classList.contains("indo-para-barra")) return;
+    html.classList.add("indo-para-barra");
+    const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => {
+      chamar("open_notch")
+        .catch(() => getCurrentWindow().hide())
+        .finally(() => window.setTimeout(() => html.classList.remove("indo-para-barra"), 120));
+    }, reduzir ? 0 : 340);
+  }, []);
+
   // pagina de outro app por cima da Central; "max" tambem poe a janela em tela cheia
   async function abrirEmbutida(url: string, title: string, max: boolean) {
     setEmbutida({ url, title, max });
@@ -297,8 +311,13 @@ export default function App() {
     verificar();
     const fora = listen("update-ready", verificar);
     const doNotch = listen<string>("notch-abrir", (e) => setAberto(e.payload));
+    const pedirBarra = listen("fechar-para-barra", () => fecharParaBarra());
+    pedirBarra.catch(() => {});
     doNotch.catch(() => {});
-    const tiraNotch = () => doNotch.then((f) => f()).catch(() => {});
+    const tiraNotch = () => {
+      doNotch.then((f) => f()).catch(() => {});
+      pedirBarra.then((f) => f()).catch(() => {});
+    };
     return () => {
       vivo = false;
       fora.then((f) => f());
@@ -538,7 +557,7 @@ export default function App() {
             {Icone.pkgIn}
           </Botao>
           <span className="hd-janela">
-            <button className="hd-jb hd-jb-x" aria-label="Fechar" data-tip="Fechar (vira a barra do topo)" onClick={() => getCurrentWindow().close()}>
+            <button className="hd-jb hd-jb-x" aria-label="Fechar" data-tip="Fechar (vira a barra do topo)" onClick={fecharParaBarra}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
             </button>
           </span>

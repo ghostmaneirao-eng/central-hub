@@ -106,6 +106,9 @@ pub fn run() {
         let h = app.handle().clone();
         setup::criar_janela(&h, &modo_setup)?;
         if modo_setup == setup::Modo::Central {
+            let _ = abrir::preparar_notch(&h);
+        }
+        if modo_setup == setup::Modo::Central {
             casca::criar_bandeja(&h)?;
             processos::vigiar_status(h.clone(), rotas::ler_registro);
             let registro = registro::pasta_dados(&h)?.join("projects.v8.json");

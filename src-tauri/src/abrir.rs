@@ -120,12 +120,14 @@ pub fn open_panel<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String
         .map_err(|e| e.to_string())
 }
 
-/// Modo notch: esconde a janela principal e abre `notch`, uma faixa sem borda, transparente e sempre
-/// por cima, centrada no topo do monitor da Central. A interface cresce e encolhe a janela no hover.
-pub fn open_notch<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+/// Cria a janela `notch` escondida (na abertura da Central): assim ao fechar no X ela ja esta
+/// carregada e aparece sem piscar. Faixa sem borda, transparente, sempre por cima, no topo do monitor.
+pub fn preparar_notch<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     use tauri::Manager;
-    let principal = app.get_webview_window("main");
-    let (x, y, larg) = match principal.as_ref().and_then(|w| w.current_monitor().ok().flatten()) {
+    if app.get_webview_window("notch").is_some() {
+        return Ok(());
+    }
+    let (x, y, larg) = match app.get_webview_window("main").and_then(|w| w.current_monitor().ok().flatten()) {
         Some(m) => {
             let f = m.scale_factor();
             let pos = m.position().to_logical::<f64>(f);
@@ -137,26 +139,34 @@ pub fn open_notch<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     // tamanho fixo: a barra anima dentro da janela transparente; a interface deixa o mouse atravessar
     // tudo fora da barra (set_ignore_cursor_events), entao a janela nunca muda de tamanho
     let (w, h) = (700.0, 320.0);
+    WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("index.html".into()))
+        .title("Central")
+        .inner_size(w, h)
+        .position(x + (larg - w) / 2.0, y)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .additional_browser_args(crate::setup::ARGS_WEBVIEW)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Modo notch: esconde a Central e mostra a barra (a interface ja fez a animacao de subir).
+pub fn open_notch<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    use tauri::{Emitter, Manager};
+    preparar_notch(app)?;
+    if let Some(p) = app.get_webview_window("main") {
+        let _ = p.hide();
+    }
     if let Some(n) = app.get_webview_window("notch") {
         let _ = n.show();
-    } else {
-        WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("index.html".into()))
-            .title("Central")
-            .inner_size(w, h)
-            .position(x + (larg - w) / 2.0, y)
-            .decorations(false)
-            .transparent(true)
-            .shadow(false)
-            .resizable(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .focused(false)
-            .additional_browser_args(crate::setup::ARGS_WEBVIEW)
-            .build()
-            .map_err(|e| e.to_string())?;
-    }
-    if let Some(p) = principal {
-        let _ = p.hide();
+        let _ = app.emit_to("notch", "notch-mostrar", ());
     }
     Ok(())
 }

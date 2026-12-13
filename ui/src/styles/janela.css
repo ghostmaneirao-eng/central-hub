@@ -144,3 +144,8 @@ html.janela-notch, html.janela-notch body, html.janela-notch #root { background:
 .nt-trilho .nt-app.live { border-color: rgba(48, 164, 108, 0.55); }
 .nt-trilho .nt-app small { color: inherit; max-width: 80px; }
 .nt-trilho .nt-app-on { right: 7px; top: 7px; bottom: auto; width: 8px; height: 8px; border-width: 0; box-shadow: 0 0 6px #30a46c; }
+
+/* X: a Central encolhe e sobe ate o topo antes de virar a barra */
+html.janela-arredondada #root { transform-origin: 50% 0; transition: transform .34s cubic-bezier(.55, 0, .25, 1), opacity .2s ease .16s, border-radius .34s ease; }
+html.indo-para-barra #root { transform: translateY(-18%) scale(.22, .08); opacity: 0; border-radius: 40px; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { html.janela-arredondada #root { transition: none; } }

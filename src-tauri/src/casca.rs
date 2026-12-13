@@ -22,8 +22,9 @@ pub fn dica(n: usize) -> String {
 }
 
 pub fn mostrar_principal<R: Runtime>(app: &AppHandle<R>) {
+    // a barra so se esconde: fica carregada para a proxima vez
     if let Some(n) = app.get_webview_window("notch") {
-        let _ = n.close();
+        let _ = n.hide();
     }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -68,11 +69,10 @@ pub fn ao_evento_da_janela<R: Runtime>(janela: &tauri::Window<R>, ev: &WindowEve
     if let WindowEvent::CloseRequested { api, .. } = ev {
         // o X nao encerra: esconde a Central, mostra a barra do topo e segue na bandeja.
         // Encerrar de verdade e pelo menu da bandeja ("Encerrar tudo e sair").
+        // a interface anima a janela subindo e depois chama `open_notch`
         api.prevent_close();
-        let app = janela.app_handle();
-        if crate::abrir::open_notch(app).is_err() {
-            let _ = janela.hide();
-        }
+        use tauri::Emitter;
+        let _ = janela.emit_to("main", "fechar-para-barra", ());
     }
 }
 

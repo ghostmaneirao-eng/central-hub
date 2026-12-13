@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { availableMonitors, cursorPosition, getCurrentWindow, PhysicalPosition, type Monitor } from "@tauri-apps/api/window";
-import { emitTo } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
 import { chamar } from "../api";
 import { carregarProjetos, statusAgora, type Projeto } from "../lib/projetos";
 import { IconeDoApp } from "../ui/Icones";
@@ -91,6 +91,20 @@ export function Notch() {
   estadoRef.current = estado;
   const ocupado = useRef(false); // arrastando ou deslizando ate a borda
   const ignorando = useRef<boolean | null>(null);
+  // a janela e criada escondida na abertura da Central; cada vez que aparece, a barra desce do topo
+  const [entrada, setEntrada] = useState(0);
+  const visivel = useRef(!tauri);
+  useEffect(() => {
+    if (!tauri) return;
+    const fora = listen("notch-mostrar", () => {
+      visivel.current = true;
+      setEstado("compacto");
+      setEntrada((n) => n + 1);
+    });
+    return () => {
+      fora.then((f) => f()).catch(() => {});
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.add("janela-notch");
@@ -123,7 +137,7 @@ export function Notch() {
     const j = getCurrentWindow();
     let vivo = true;
     const passo = async () => {
-      if (!vivo || ocupado.current || !barra.current) return;
+      if (!vivo || ocupado.current || !visivel.current || !barra.current) return;
       try {
         const [c, pos, f] = await Promise.all([cursorPosition(), j.outerPosition(), j.scaleFactor()]);
         const r = barra.current.getBoundingClientRect();
@@ -255,7 +269,10 @@ export function Notch() {
     return () => cancelAnimationFrame(q);
   }, []);
 
-  const restaurar = () => chamar("close_notch").catch(() => {});
+  const restaurar = () => {
+    visivel.current = false;
+    chamar("close_notch").catch(() => {});
+  };
   const abrirApp = async (id: string) => {
     await emitTo("main", "notch-abrir", id).catch(() => {});
     restaurar();
@@ -270,14 +287,15 @@ export function Notch() {
   return (
     <div className={`nt-palco nt-h-${ancora.h} nt-v-${ancora.v}`}>
       <motion.div
+        key={entrada}
         ref={barra}
         className={`nt nt-est-${estado}${encaixe ? " nt-encaixe" : ""}${arrastando ? " nt-arrastando" : ""}`}
         onPointerDown={comecarArraste}
         onMouseEnter={tauri ? undefined : abrir}
         onMouseLeave={tauri ? undefined : recolher}
         onDoubleClick={() => !aberto && restaurar()}
-        initial={false}
-        animate={aberto ? { width: ABERTO.w, height: ABERTO.h } : { width: COMPACTO.w, height: COMPACTO.h }}
+        initial={entrada && !reduzir ? { width: COMPACTO.w * 1.6, height: COMPACTO.h, y: ancora.v === "b" ? 40 : -40, opacity: 0, scale: 0.9 } : false}
+        animate={aberto ? { width: ABERTO.w, height: ABERTO.h, y: 0, opacity: 1, scale: 1 } : { width: COMPACTO.w, height: COMPACTO.h, y: 0, opacity: 1, scale: 1 }}
         transition={reduzir ? { duration: 0 } : mola}
         role="region"
         aria-label="Barra da Central"
