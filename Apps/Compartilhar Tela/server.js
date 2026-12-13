@@ -9,6 +9,7 @@ import { createApp, definirNuvem, ehLocal, ipReal } from './lib/app.js';
 import { createAmigos } from './lib/amigos.js';
 import { abrirJanela } from './lib/browser.js';
 import { registrar as registrarLink } from './lib/protocolo.js';
+import { createReacoes } from './lib/reacoes.js';
 import { iceServers, loadConfig, mascarar, salvarEstado } from './lib/config.js';
 import { createLogger } from './lib/logs.js';
 import { createNative } from './lib/native.js';
@@ -48,7 +49,7 @@ const native = createNative({ log });
 const winlist = createWinList({ root, log });
 const winaudio = createWinAudio({ root, log });
 const hotkeys = createHotkeys({ root, log });
-const amigos = createAmigos({ root, log, aoMudarNuvem: definirNuvem, abrir: (u) => abrirJanela(u, { root, log, pasta: '.janela-assistir', tamanho: '1280,760' }) });
+const amigos = createAmigos({ root, log, aoMudarNuvem: definirNuvem, painelAberto: () => paineis.size > 0, abrir: (u) => abrirJanela(u, { root, log, pasta: '.janela-assistir', tamanho: '1280,760' }) });
 
 let encerrando = false;
 function encerrar(motivo) {
@@ -67,7 +68,7 @@ function encerrar(motivo) {
   }, 300);
 }
 
-const app = createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, amigos, version: VERSAO, iceServers: ice, encerrar });
+const app = createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, amigos, reacoes: createReacoes(root), version: VERSAO, iceServers: ice, encerrar });
 const server = http.createServer(app);
 
 // WebSocket /ws: ate 12 conexoes por IP; mensagens grandes so do anfitriao (rota alternativa)

@@ -112,7 +112,7 @@ export function enderecosLan(port) {
   return v;
 }
 
-export function createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, amigos, version, iceServers, encerrar, inicio = Date.now() }) {
+export function createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, amigos, reacoes, version, iceServers, encerrar, inicio = Date.now() }) {
   const pub = path.join(root, 'public');
 
   /** Muda quando algum arquivo do painel/espectador muda: as paginas recarregam sozinhas. */
@@ -235,6 +235,14 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
           return arquivo(res, 'index.html', req);
         }
         if (p === '/host.html') return local ? arquivo(res, 'host.html', req) : proibido(res);
+        const fig = /^\/reacao\/([0-5])$/.exec(p);
+        if (fig && reacoes) {
+          const a = reacoes.arquivo(fig[1]);
+          if (!a) return nao(res);
+          cabecalhos(res, { 'Content-Type': a.tipo, 'Cache-Control': 'no-cache' });
+          res.writeHead(200);
+          return res.end(fs.readFileSync(a.caminho));
+        }
         if (p === '/api/info') return json(res, 200, { name: 'Transmitir Tela', version, buildId: buildId() });
         if (p === '/api/ice') return json(res, 200, { iceServers });
         if (p.startsWith('/api/')) {
@@ -261,6 +269,7 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
             res.writeHead(200);
             return res.end(buf);
           }
+          if (p === '/api/reacoes') return json(res, 200, { total: reacoes ? reacoes.contar() : 0 });
           if (p === '/api/amigos') return json(res, 200, amigos ? await amigos.situacao() : { configurado: false });
           if (p === '/api/admin/log') return json(res, 200, { eventos: log.recentes(Math.min(300, +url.searchParams.get('n') || 300)) });
           if (p === '/api/admin/diag') return json(res, 200, { linhas: log.diagRecente(Math.min(1000, +url.searchParams.get('n') || 100)) });
@@ -290,6 +299,15 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
             return json(res, 200, await amigos.acao(await lerCorpo(req, 4_500_000))); // imagem/GIF ate ~3 MB em base64
           } catch (e) {
             return json(res, e.status && e.status < 600 ? e.status : 502, { error: e.message });
+          }
+        }
+        if (p === '/api/admin/reacoes') {
+          if (!reacoes) return json(res, 503, { error: 'indisponível' });
+          try {
+            const m = await lerCorpo(req, 500_000);
+            return json(res, 200, { total: m.apagar != null ? reacoes.apagar(+m.apagar) : reacoes.salvar(m.dados) });
+          } catch (e) {
+            return json(res, e.status || 400, { error: e.message });
           }
         }
         if (p === '/api/admin/tunnel') {

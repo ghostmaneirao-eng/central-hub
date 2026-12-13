@@ -89,7 +89,9 @@ export function soltarReacao(camada, emoji, nome) {
   if (!camada) return;
   const d = document.createElement('span');
   d.className = 'reacao';
-  d.textContent = emoji;
+  const fig = /^img:([0-5])$/.exec(emoji); // figurinha da sala (servida por /reacao/N)
+  if (fig) d.append(Object.assign(document.createElement('img'), { src: `/reacao/${fig[1]}`, alt: '' }));
+  else d.textContent = emoji;
   if (nome) d.title = nome;
   d.style.left = `${10 + Math.random() * 80}%`;
   camada.append(d);

@@ -2,6 +2,7 @@
 // neste PC (estado.json, privado). O painel nunca ve o segredo: chama /api/amigos e /api/admin/amigos.
 import fs from 'node:fs';
 import path from 'node:path';
+import { avisoWindows as avisoPadrao, inicializacao as criarInicializacao } from './avisos-windows.js';
 
 const ler = (arq) => {
   try {
@@ -23,7 +24,7 @@ export function lerConvite(texto) {
 /** Endereco da sala que os amigos recebem: https://... / CODIGO (o mesmo do "Copiar link"). */
 export const linkSalaValido = (l) => typeof l === 'string' && /^https:\/\/[\w.-]+(:\d+)?\/[A-Z0-9]{4,12}$/.test(l);
 
-export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetch, abrir = () => false, aoMudarNuvem = () => {} }) {
+export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetch, abrir = () => false, aoMudarNuvem = () => {}, painelAberto = () => false, avisoWindows = avisoPadrao, inicio = criarInicializacao({ root }) }) {
   const arq = path.join(root, 'estado.json');
   const estado = () => ler(arq);
   const gravar = (patch) => {
@@ -61,13 +62,39 @@ export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetc
     }
   }
 
+  // Avisos ("te chamou") saem do ponto de encontro uma vez so: ficam aqui ate o painel buscar.
+  // Com o painel fechado, viram aviso do Windows; amigo que entra ao vivo tambem.
+  let filaAvisos = [];
+  let vivosAntes = null;
+  async function buscar() {
+    const d = await chamar('GET', '/eu');
+    const avisos = d.avisos || [];
+    const vivos = new Set(d.amigos.filter((a) => a.aoVivo).map((a) => a.id));
+    if (!painelAberto() && d.eu.status !== 'ocupado') {
+      for (const av of avisos) if (av.tipo === 'chamado') avisoWindows(`${av.de.nome} te chamou para assistir`, 'Abra o Transmitir Tela para assistir.', { log });
+      if (vivosAntes) for (const a of d.amigos) if (a.aoVivo && !vivosAntes.has(a.id)) avisoWindows(`${a.nome} está ao vivo`, a.aoVivo.titulo || 'Abra o Transmitir Tela para assistir.', { log });
+    } else filaAvisos = [...filaAvisos, ...avisos].slice(-20);
+    vivosAntes = vivos;
+    if (d.eu?.id && estado().perfilCache?.id !== d.eu.id) gravar({ perfilCache: { id: d.eu.id, nome: d.eu.nome, cor: d.eu.cor } });
+    return d;
+  }
+  let vigia = 0;
+  function vigiar() {
+    clearInterval(vigia);
+    vigia = setInterval(() => token() && !painelAberto() && buscar().catch(() => {}), 30_000);
+    vigia.unref?.();
+  }
+  vigiar();
+
   async function situacao() {
     const base = nuvem();
     if (!base) return { configurado: false, perfil: null };
     if (!token()) return { configurado: true, nuvem: base, perfil: null };
     try {
-      const d = await chamar('GET', '/eu');
-      return { configurado: true, nuvem: base, perfil: d.eu, convite: `${base}/amigo/${d.eu.codigo}`, amigos: d.amigos, pedidos: d.pedidos, enviados: d.enviados, aoVivo: !!aoVivo };
+      const d = await buscar();
+      const avisos = filaAvisos;
+      filaAvisos = [];
+      return { configurado: true, nuvem: base, perfil: d.eu, convite: `${base}/amigo/${d.eu.codigo}`, amigos: d.amigos, pedidos: d.pedidos, enviados: d.enviados, bloqueados: d.bloqueados || [], avisos, inicializacao: await inicio.ligada(), aoVivo: !!aoVivo };
     } catch (e) {
       if (e.status === 401) return { configurado: true, nuvem: base, perfil: null, erro: 'Seu perfil não existe mais nesse ponto de encontro. Crie outro.' };
       return { configurado: true, nuvem: base, perfil: estado().perfilCache || null, offline: true, erro: e.message, amigos: [], pedidos: [], enviados: [] };
@@ -90,7 +117,7 @@ export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetc
         return { ok: true };
       }
       case 'editar': {
-        const d = await chamar('PATCH', '/eu', { nome: m.nome, cor: m.cor, recado: m.recado });
+        const d = await chamar('PATCH', '/eu', { nome: m.nome, cor: m.cor, recado: m.recado, status: m.status, agenda: m.agenda });
         gravar({ perfilCache: d.eu });
         return { ok: true };
       }
@@ -112,6 +139,9 @@ export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetc
         const d = await chamar('POST', '/amigos', { codigo: c.codigo });
         return { ok: true, aceito: d.aceito, nome: d.amigo?.nome };
       }
+      case 'bloquear':
+      case 'desbloquear':
+      case 'chamar':
       case 'aceitar':
       case 'recusar':
         await chamar('POST', `/amigos/${encodeURIComponent(m.id)}/${m.acao}`);
@@ -124,7 +154,7 @@ export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetc
           aoVivo = null;
           return { ok: false, motivo: 'sem link público' };
         }
-        aoVivo = { link: m.link, titulo: String(m.titulo || '').slice(0, 32) };
+        aoVivo = { link: m.link, titulo: String(m.titulo || '').slice(0, 60), miniatura: typeof m.miniatura === 'string' ? m.miniatura : aoVivo?.miniatura || '' };
         clearInterval(renovar);
         renovar = setInterval(anunciar, 60_000);
         renovar.unref?.();
@@ -135,9 +165,25 @@ export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetc
         clearInterval(renovar);
         if (token()) await chamar('DELETE', '/aovivo').catch(() => {});
         return { ok: true };
-      case 'assistir':
+      case 'inicializacao':
+        return { ok: true, ligada: await inicio.definir(!!m.ligar) };
+      case 'miniatura':
+        // so atualiza a imagem; vai junto no proximo aviso de 60 s (nao gasta uma escrita a mais)
+        if (aoVivo && typeof m.miniatura === 'string') aoVivo.miniatura = m.miniatura;
+        return { ok: true };
+      case 'assistir': {
         if (!linkSalaValido(m.link)) throw Object.assign(new Error('Link de sala inválido.'), { status: 400 });
-        return { ok: abrir(m.link + '?app=1') };
+        // com o bilhete, a sala "so para amigos" libera sem perguntar
+        let t = '';
+        if (m.id && token()) t = (await chamar('POST', `/amigos/${encodeURIComponent(m.id)}/bilhete`).catch(() => ({}))).bilhete || '';
+        return { ok: abrir(m.link + '?app=1' + (t ? '&t=' + encodeURIComponent(t) : '')) };
+      }
+      case 'conferir': {
+        // alguem pediu para entrar com bilhete: e amigo meu de verdade?
+        const d = await chamar('POST', '/bilhete/conferir', { bilhete: m.bilhete }, nuvem(), '').catch(() => null);
+        const eu = estado().perfilCache?.id;
+        return d && (!eu || d.para === eu) ? { ok: true, amigo: d.de } : { ok: false };
+      }
       case 'sair':
         gravar({ perfilToken: undefined, perfilCache: undefined });
         return { ok: true };
@@ -150,7 +196,10 @@ export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetc
   }
 
   /** Ao fechar o servidor: tira o "ao vivo" para os amigos nao verem uma sala que acabou. */
-  const encerrar = () => (aoVivo ? acao({ acao: 'fora' }).catch(() => {}) : Promise.resolve());
+  const encerrar = () => {
+    clearInterval(vigia);
+    return aoVivo ? acao({ acao: 'fora' }).catch(() => {}) : Promise.resolve();
+  };
 
   return { situacao, acao, encerrar };
 }

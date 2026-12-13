@@ -49,6 +49,7 @@
         <button role="radio" aria-checked="false" data-perfil="economia" title="Até 2,5 Mbps por pessoa">Economia</button>
       </div>
       <div class="opcao"><span><b>Aprovar quem entra</b><small>Você libera cada pessoa antes de ela ver a tela.</small></span><button class="interruptor" role="switch" aria-checked="false" id="aprovar" aria-label="Aprovar quem entra"></button></div>
+      <div class="opcao"><span><b>Só amigos</b><small>Só entra quem é seu amigo no Transmitir Tela; os outros são recusados.</small></span><button class="interruptor" role="switch" aria-checked="false" id="so-amigos" aria-label="Só amigos"></button></div>
       <p class="aviso erro hidden" id="erro-inicio" role="alert"></p>
       <button class="botao primario grande" id="iniciar">Escolher tela e iniciar</button>
       <button class="botao fantasma mini" id="copiar-painel">Copiar o endereço do painel</button>
@@ -101,9 +102,13 @@
           <div class="aviso hidden" id="aviso-link"><span id="aviso-link-txt"></span><div class="linha"><button class="botao mini" id="ligar-link">Ligar link público</button></div></div>
         </div>
         <div class="cartao">
-          <header><h2>Quem está assistindo</h2><span class="grow"></span><div class="opcao compacta"><small class="mut">Aprovar</small><button class="interruptor" role="switch" aria-checked="false" id="aprovar-vivo" aria-label="Aprovar quem entra"></button></div></header>
+          <header><h2>Quem está assistindo</h2><span class="grow"></span><div class="opcao compacta"><small class="mut">Só amigos</small><button class="interruptor" role="switch" aria-checked="false" id="so-amigos-vivo" aria-label="Só amigos"></button></div><div class="opcao compacta"><small class="mut">Aprovar</small><button class="interruptor" role="switch" aria-checked="false" id="aprovar-vivo" aria-label="Aprovar quem entra"></button></div></header>
           <ul class="lista" id="espectadores" aria-live="polite"></ul>
           <p class="vazio" id="sem-espectadores">Ninguém ainda. Mande o código ou o QR.</p>
+        </div>
+        <div class="cartao">
+          <header><h2>Chat</h2><span class="grow"></span><button class="botao fantasma mini" id="chamar-amigos">Chamar amigos</button></header>
+          <div id="chat-host"></div>
         </div>
       </div>
     </div>

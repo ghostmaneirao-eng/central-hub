@@ -207,10 +207,18 @@ export function createSignaling({
     sala.pendentes.delete(v.id);
     sala.viewers.set(v.id, v);
     v.sock.sala = sala;
-    enviar(v.sock, { t: 'joined', id: v.id, token: v.token, name: v.name, paused: sala.paused, hostOnline: !!sala.host, ice });
+    enviar(v.sock, { t: 'joined', id: v.id, token: v.token, name: v.name, paused: sala.paused, hostOnline: !!sala.host, ice, tema: sala.tema ?? null, reacoes: sala.reacoes || 0, chat: sala.chat || [] });
     enviar(sala.host, { t: 'viewer-join', ...resumo(v), via });
     orcamento(sala);
     log(`${v.name} entrou na sala ${formatar(sala.code)} (${via}).`, 'evento', { ip: v.ip });
+  }
+
+  /** Chat da sala: guarda as ultimas 50 e manda para todo mundo (anfitriao e quem assiste). */
+  function conversar(sala, msg) {
+    const item = { ...msg, em: now() };
+    sala.chat = [...(sala.chat || []).slice(-49), item];
+    enviar(sala.host, { t: 'chat', ...item });
+    for (const v of sala.viewers.values()) enviar(v.sock, { t: 'chat', ...item });
   }
 
   function entrar(sock, m, ip) {
@@ -238,10 +246,12 @@ export function createSignaling({
     sock.papel = 'viewer';
     sock.viewer = v;
     sock.sala = sala;
-    if (!direto && sala.aprovar) {
+    if (sala.somenteAmigos || (!direto && sala.aprovar)) {
+      // so amigos: todo mundo passa pelo painel, que confere o bilhete do ponto de encontro e libera sozinho
+      v.bilhete = String(m.ticket || '').slice(0, 600);
       sala.pendentes.set(v.id, v);
-      enviar(sock, { t: 'waiting' });
-      enviar(sala.host, { t: 'viewer-request', ...resumo(v) });
+      enviar(sock, { t: 'waiting', somenteAmigos: !!sala.somenteAmigos });
+      enviar(sala.host, { t: 'viewer-request', ...resumo(v), ticket: v.bilhete, somenteAmigos: !!sala.somenteAmigos });
       log(`${v.name} pediu para entrar na sala ${formatar(sala.code)}.`, 'evento');
       return;
     }
@@ -317,7 +327,19 @@ export function createSignaling({
       case 'set':
         if ('senha' in m) sala.senha = m.senha ? hashSenha(String(m.senha).slice(0, 64)) : null;
         if ('aprovar' in m) sala.aprovar = !!m.aprovar;
-        return enviar(sock, { t: 'set-ok', senha: !!sala.senha, aprovar: sala.aprovar });
+        if ('somenteAmigos' in m) sala.somenteAmigos = !!m.somenteAmigos;
+        if ('nomeHost' in m) sala.nomeHost = nomeLimpo(m.nomeHost);
+        if ('reacoes' in m) sala.reacoes = Math.max(0, Math.min(6, Math.floor(+m.reacoes) || 0));
+        if ('tema' in m) {
+          sala.tema = Number.isInteger(m.tema) ? ((m.tema % 360) + 360) % 360 : null;
+        }
+        if ('tema' in m || 'reacoes' in m) for (const v of sala.viewers.values()) enviar(v.sock, { t: 'tema', tema: sala.tema ?? null, reacoes: sala.reacoes || 0 });
+        return enviar(sock, { t: 'set-ok', senha: !!sala.senha, aprovar: sala.aprovar, somenteAmigos: !!sala.somenteAmigos });
+      case 'chat': {
+        const txt = String(m.txt || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300);
+        if (!txt) return;
+        return conversar(sala, { de: sala.nomeHost || 'Quem transmite', id: 'host', txt });
+      }
       case 'new-code': // "Gera codigo e QR novos agora" (so para codigo sorteado)
         if (sala.fixed) return enviar(sock, { t: 'error', code: 'fixed-code' });
         timers.clearInterval(sala.girar);
@@ -396,9 +418,16 @@ export function createSignaling({
       case 'stats':
         v.stats = limparStats(m.stats ?? m);
         return enviar(sala.host, { t: 'viewer-stats', id: v.id, stats: v.stats });
+      case 'chat': {
+        const txt = String(m.txt || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300);
+        if (!txt || now() - (v.ultimoChat || 0) < 800) return;
+        v.ultimoChat = now();
+        return conversar(sala, { de: v.name, id: v.id, txt });
+      }
       case 'react': {
-        // reacao de quem assiste: so os emojis da lista, no maximo 1 a cada 700 ms por pessoa
-        if (!REACOES.includes(m.e) || now() - (v.ultimaReacao || 0) < 700) return;
+        // reacao de quem assiste: emojis da lista ou figurinhas da sala (img:0..5), no maximo 1 a cada 700 ms
+        const propria = /^img:([0-5])$/.exec(String(m.e));
+        if ((!REACOES.includes(m.e) && !(propria && +propria[1] < (sala.reacoes || 0))) || now() - (v.ultimaReacao || 0) < 700) return;
         v.ultimaReacao = now();
         return enviar(sala.host, { t: 'reaction', id: v.id, name: v.name, e: m.e });
       }

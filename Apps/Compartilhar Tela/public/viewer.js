@@ -4,13 +4,15 @@
 import { criarCasas } from './codeslots.js';
 import { createRelayView, relayViewSupported } from './relay-view.js';
 import { aCada } from './ritmo.js';
+import { criarChat } from './chat.js';
 
 const $ = (id) => document.getElementById(id);
 const busca = new URLSearchParams(location.search);
 const FORCAR_ROTA = busca.get('rota') === 'alternativa';
 const CODIGO_LINK = (/^\/([A-Za-z0-9-]{4,12})$/.exec(location.pathname)?.[1] || '').toUpperCase().replace(/-/g, '');
 const QR = busca.get('q') || '';
-const APP = busca.get('app') === '1'; // aberto pela janela do programa (link transmitirtela:// ou aba Amigos)
+const APP = busca.get('app') === '1';
+const BILHETE = busca.get('t') || ''; // vindo da aba Amigos: prova de amizade para sala "so amigos" // aberto pela janela do programa (link transmitirtela:// ou aba Amigos)
 const P2P_MS = 9000;
 const DESISTE_MS = 15_000;
 
@@ -62,7 +64,7 @@ function entrar(e) {
   e?.preventDefault();
   erro('');
   $('entrar').disabled = true;
-  enviar({ t: 'join', code: casas.valor(), name: $('nome').value, senha: $('senha').value || undefined, q: QR || undefined });
+  enviar({ t: 'join', code: casas.valor(), name: $('nome').value, senha: $('senha').value || undefined, q: QR || undefined, ticket: BILHETE || undefined });
 }
 $('form').addEventListener('submit', entrar);
 
@@ -113,7 +115,13 @@ function receber(m) {
       return;
     case 'waiting':
       comecarAssistir();
-      sobre('Aguardando liberação', 'Quem está transmitindo precisa liberar a sua entrada.', true);
+      sobre(m.somenteAmigos ? 'Conferindo a amizade…' : 'Aguardando liberação', m.somenteAmigos ? 'Esta transmissão é só para amigos. Quem tem o Transmitir Tela e é amigo entra sozinho.' : 'Quem está transmitindo precisa liberar a sua entrada.', true);
+      return;
+    case 'tema':
+      aplicarTema(m.tema, m.reacoes);
+      return;
+    case 'chat':
+      chat.receber(m);
       return;
     case 'joined':
       st.retomando = false;
@@ -123,6 +131,9 @@ function receber(m) {
       st.pausado = !!m.paused;
       casas.sucesso();
       comecarAssistir();
+      aplicarTema(m.tema, m.reacoes);
+      chat.historico(m.chat);
+      st.meuId = m.id;
       if (!m.hostOnline) sobre('Quem transmite caiu', 'Esperando voltar…', true);
       else if (st.pausado) sobre('Transmissão pausada', 'Volta sozinha quando quem transmite retomar.', false);
       else if (!videoChegando()) sobre('Conectando à tela…', FORCAR_ROTA ? 'Usando a rota alternativa.' : 'Negociando a melhor rota.', true);
@@ -226,6 +237,56 @@ function encerrar(titulo, texto) {
 
 // ---------- reacoes ----------
 const REACOES = ['👏', '😂', '😮', '❤️', '🔥', '👍'];
+let figurinhas = 0;
+/** Cor de destaque de quem transmite e as figurinhas de reacao da sala. */
+function aplicarTema(tema, reacoes) {
+  if (Number.isInteger(tema)) {
+    document.documentElement.style.setProperty('--acc', `hsl(${tema} 80% 50%)`);
+    document.documentElement.style.setProperty('--acc-txt', `hsl(${tema} 90% 66%)`);
+  }
+  const n = Math.max(0, Math.min(6, reacoes | 0));
+  if (n === figurinhas) return;
+  figurinhas = n;
+  for (const b of $('reagir').querySelectorAll('.figura')) b.remove();
+  for (let i = 0; i < n; i++) {
+    const b = Object.assign(document.createElement('button'), { className: 'reacao-btn figura', type: 'button' });
+    b.append(Object.assign(document.createElement('img'), { src: `/reacao/${i}`, alt: '' }));
+    b.setAttribute('aria-label', 'Figurinha ' + (i + 1));
+    b.onclick = () => {
+      enviar({ t: 'react', e: 'img:' + i });
+      b.classList.remove('foi');
+      void b.offsetWidth;
+      b.classList.add('foi');
+    };
+    $('reagir').append(b);
+  }
+}
+
+// ---------- chat ----------
+let novas = 0;
+const chat = criarChat($('painel-chat'), {
+  enviar: (txt) => enviar({ t: 'chat', txt }),
+  meuId: () => st.meuId,
+  aoReceber: () => {
+    if (!$('painel-chat').classList.contains('hidden')) return;
+    novas++;
+    $('chat-novas').textContent = String(novas);
+    $('chat-novas').classList.remove('hidden');
+  },
+});
+function alternarChat() {
+  const abrir = $('painel-chat').classList.contains('hidden');
+  $('painel-chat').classList.toggle('hidden', !abrir);
+  $('abrir-chat').setAttribute('aria-expanded', String(abrir));
+  if (abrir) {
+    novas = 0;
+    $('chat-novas').classList.add('hidden');
+    chat.focar();
+  }
+}
+$('abrir-chat').onclick = alternarChat;
+addEventListener('keydown', (e) => e.key.toLowerCase() === 'c' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && st.assistindo && alternarChat());
+
 for (const e of REACOES) {
   const b = Object.assign(document.createElement('button'), { className: 'reacao-btn', textContent: e, type: 'button' });
   b.setAttribute('aria-label', 'Reagir ' + e);

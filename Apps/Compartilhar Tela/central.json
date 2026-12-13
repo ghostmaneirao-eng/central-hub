@@ -48,10 +48,11 @@
   },
   "keep": [
     "Node.js (compartilhado)",
-    "config.json e estado.json (TURN, link público)"
+    "config.json e estado.json (TURN, link público)",
+    "dados/ (figurinhas de reação)"
   ],
   "pacote": {
-    "versao": "2.6.0",
+    "versao": "2.7.0",
     "requer": [
       "node>=20",
       "cloudflared?",
@@ -76,11 +77,13 @@
       "estado.json",
       ".janela",
       ".janela-assistir",
+      "dados",
       "node_modules"
     ],
     "privado": [
       "config.json",
-      "estado.json"
+      "estado.json",
+      "dados"
     ],
     "necessidades": [
       "Node.js 20 ou mais novo: roda o servidor",

@@ -455,3 +455,70 @@ input.campo:focus-visible { outline: none; border-color: var(--acc-txt); }
 .vivo-fundo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.45; }
 .vivo-cartao:has(.vivo-fundo img) .vivo-fundo { inset: 0; animation: none; }
 .vivo-cartao .avatar { width: 44px; height: 44px; border: 2px solid var(--surface); }
+
+/* ---------- 2.7.0: presenca, chat, agenda, grupos, figurinhas, recorte ---------- */
+.avatar[data-presenca] { position: relative; overflow: visible; }
+.avatar[data-presenca] img { border-radius: 999px; }
+.avatar[data-presenca]::before { content: ''; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 999px; border: 2px solid var(--surface); background: var(--mut); z-index: 1; }
+.avatar[data-presenca='online']::before { background: var(--ok); }
+.avatar[data-presenca='ausente']::before { background: var(--warn); }
+.avatar[data-presenca='ocupado']::before { background: var(--danger); }
+.avatar.ao-vivo { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--danger); animation: moldura 1.8s ease-in-out infinite; }
+@keyframes moldura { 50% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 6px color-mix(in srgb, var(--danger) 55%, transparent); } }
+.eu-presenca { flex-wrap: wrap; gap: var(--s3); }
+.segmento.status { grid-auto-columns: auto; flex: 1; min-width: 280px; }
+.segmento.status button { font-size: 12px; }
+.segmento.status .st-online[aria-checked='true'] { color: var(--ok); }
+.segmento.status .st-ausente[aria-checked='true'] { color: var(--warn); }
+.segmento.status .st-ocupado[aria-checked='true'] { color: var(--danger); }
+.cores.pequenas .cor { width: 20px; height: 20px; }
+.volume { width: 140px; accent-color: var(--acc); }
+.filtros { display: flex; gap: var(--s1); flex-wrap: wrap; }
+.pilula-filtro { min-height: 32px; padding: 0 var(--s3); border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--mut); font: 600 12px var(--font); cursor: pointer; transition: background-color 180ms, color 180ms; }
+.pilula-filtro[aria-pressed='true'] { background: var(--fg); color: var(--bg); border-color: transparent; }
+.grupo-sel { min-height: 32px; max-width: 120px; padding: 0 var(--s2); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--mut); font: 12px var(--font); }
+.bloqueados summary { cursor: pointer; color: var(--mut); font-size: 13px; }
+.agenda { flex-wrap: wrap; }
+.agenda .campo { flex: 1; min-width: 160px; }
+.agenda-marcada { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; padding: var(--s3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--acc) 12%, var(--bg)); border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); }
+.historico { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); font-size: 13px; }
+.historico li { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.figurinhas { display: grid; grid-template-columns: repeat(6, 56px); gap: var(--s2); }
+.figurinha { width: 56px; height: 56px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); padding: var(--s1); cursor: pointer; transition: transform 180ms var(--ease-out), border-color 180ms; }
+.figurinha img { width: 100%; height: 100%; object-fit: contain; }
+.figurinha:hover { transform: scale(1.06); border-color: var(--danger); }
+.figurinha.nova { color: var(--mut); font-size: 24px; border-style: dashed; }
+.figurinha.nova:hover { border-color: var(--acc-txt); color: var(--fg); }
+.conta .linha { gap: var(--s2); }
+.reacao img { width: 48px; height: 48px; object-fit: contain; display: block; }
+.reacao-btn.figura img { width: 22px; height: 22px; object-fit: contain; display: block; margin: auto; }
+.mini-viva { opacity: 0.7 !important; }
+
+dialog.janela { border: 1px solid var(--line); border-radius: var(--raio-xl, 20px); background: var(--surface); color: var(--fg); padding: var(--s5); min-width: 340px; max-width: min(560px, 92vw); display: grid; gap: var(--s4); box-shadow: 0 30px 80px #000c; }
+dialog.janela[open] { animation: entra 280ms var(--ease-out) both; }
+dialog.janela::backdrop { background: #0009; backdrop-filter: blur(4px); }
+dialog.janela > header { display: flex; align-items: center; gap: var(--s3); }
+.qr-convite { width: 240px; height: 240px; margin: 0 auto; background: #fff; border-radius: var(--r); padding: var(--s3); }
+.recorte-tela { display: block; margin: 0 auto; border-radius: var(--r-sm); cursor: grab; touch-action: none; background: #000; }
+.recorte-tela:active { cursor: grabbing; }
+.recorte-zoom { flex: 1; accent-color: var(--acc); }
+
+/* chat (painel e espectador) */
+.chat { display: grid; gap: var(--s2); }
+.chat-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.chat-lista li { display: grid; grid-template-columns: auto 1fr; column-gap: var(--s2); font-size: 13px; }
+.chat-lista b { font-weight: 600; color: var(--acc-txt); }
+.chat-lista li.anfitriao b { color: var(--warn); }
+.chat-lista li.minha b { color: var(--ok); }
+.chat-lista time { color: var(--mut); font-size: 11px; justify-self: end; }
+.chat-lista span { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.chat-vazio { color: var(--mut); font-size: 13px; text-align: center; margin: 0; }
+.chat-campo { display: flex; gap: var(--s2); }
+.chat-campo input { flex: 1; min-height: 32px; padding: 0 var(--s3); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 13px var(--font); }
+.chat-campo input:focus-visible { outline: none; border-color: var(--acc-txt); }
+.painel-chat { position: absolute; z-index: 6; right: var(--s4); top: 64px; bottom: 80px; width: min(320px, 86vw); padding: var(--s3); border-radius: var(--r); background: rgba(20,22,27,.82); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(14px); display: grid; grid-template-rows: 1fr auto; animation: entra 260ms var(--ease-out) both; }
+.painel-chat .chat-lista { max-height: none; align-content: end; }
+.painel-chat.chat { grid-template-rows: 1fr auto auto; }
+#abrir-chat { position: relative; }
+#abrir-chat .contador { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font: 700 11px/18px var(--font); font-style: normal; }
+@media (prefers-reduced-motion: reduce) { .avatar.ao-vivo { animation: none; } }

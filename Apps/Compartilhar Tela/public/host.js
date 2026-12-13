@@ -11,7 +11,8 @@ import { mostrarQrEmOnda } from './qr-onda.js';
 import { ajustarSdp, ordenarCodecs } from './sdp.js';
 import { atualizarLista } from './lista.js';
 import { desenharServidor as desenharServidorAba, desenharTunel as desenharTunelAba, linhaRegistro } from './servidor-aba.js';
-import { anunciarAoVivo, iniciarAmigos, saiuDoAr } from './amigos-aba.js';
+import { anunciarAoVivo, chamarAmigos, conferirBilhete, iniciarAmigos, opcoesSala, saiuDoAr } from './amigos-aba.js';
+import { criarChat } from './chat.js';
 import { aCada, animarNumero, criarFaisca, soltarReacao } from './ritmo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -130,6 +131,7 @@ function receber(m) {
       mostrarCodigo(m.code, m.rotatesAt, m.fixed);
       anunciarAoVivo(linkSala());
       pedirQr();
+      configurarSala();
       if (m.resumed) for (const v of m.viewers) if (!st.pares.has(v.id)) entrouEspectador(v, false);
       alternar($('aprovar-vivo'), m.aprovar);
       return;
@@ -146,9 +148,29 @@ function receber(m) {
       pedirQr();
       return;
     case 'viewer-request':
+      if (m.ticket || m.somenteAmigos) {
+        // so amigos: confere o bilhete no ponto de encontro e libera ou recusa sem perguntar
+        conferirBilhete(m.ticket).then((amigo) => {
+          if (amigo) {
+            enviar({ t: 'approve', id: m.id });
+            toast(`${amigo.nome} (amigo) entrou`);
+          } else if (m.somenteAmigos) {
+            enviar({ t: 'reject', id: m.id });
+            toast(`${m.name} foi recusado: não é seu amigo`);
+          } else {
+            st.pendentes.set(m.id, m);
+            desenharEspectadores();
+            toast(`${m.name} quer entrar`);
+          }
+        });
+        return;
+      }
       st.pendentes.set(m.id, m);
       desenharEspectadores();
       toast(`${m.name} quer entrar`);
+      return;
+    case 'chat':
+      chat.receber(m);
       return;
     case 'viewer-join':
       st.pendentes.delete(m.id);
@@ -195,7 +217,7 @@ function receber(m) {
       return;
     case 'reaction':
       if (!st.previaOculta) soltarReacao($('reacoes'), m.e, m.name);
-      else toast(`${m.name} reagiu ${m.e}`);
+      else toast(`${m.name} reagiu ${m.e.startsWith('img:') ? 'com uma figurinha' : m.e}`);
       return;
     case 'tunnel':
       st.status = { ...(st.status || {}), tunnel: m, publicUrl: m.status === 'on' ? m.url : '' };
@@ -902,6 +924,29 @@ $('aprovar-vivo').onclick = () => {
   enviar({ t: 'set', aprovar: st.aprovar });
 };
 $('iniciar').onclick = iniciar;
+
+// ---------- so amigos, cor da sala, chat ----------
+st.soAmigos = localStorage.getItem('ct.soAmigos') === '1';
+alternar($('so-amigos'), st.soAmigos);
+alternar($('so-amigos-vivo'), st.soAmigos);
+for (const id of ['so-amigos', 'so-amigos-vivo'])
+  $(id).onclick = () => {
+    st.soAmigos = !ligado($(id));
+    localStorage.setItem('ct.soAmigos', st.soAmigos ? '1' : '0');
+    alternar($('so-amigos'), st.soAmigos);
+    alternar($('so-amigos-vivo'), st.soAmigos);
+    if (st.stream) enviar({ t: 'set', somenteAmigos: st.soAmigos });
+    if (st.soAmigos) toast('Só amigos: quem não for seu amigo é recusado');
+  };
+/** Manda para a sala o que vem do perfil: nome no chat, cor de destaque e figurinhas de reacao. */
+async function configurarSala() {
+  const o = await opcoesSala();
+  enviar({ t: 'set', somenteAmigos: st.soAmigos, nomeHost: o.nome || 'Quem transmite', tema: o.cor ?? null, reacoes: o.reacoes || 0 });
+}
+const chat = criarChat($('chat-host'), { enviar: (txt) => enviar({ t: 'chat', txt }), meuId: () => 'host', aoReceber: (m) => m.id !== 'host' && document.hidden && toast(`${m.de}: ${m.txt}`) });
+$('chamar-amigos').onclick = () => chamarAmigos();
+/** O que esta sendo mostrado (vai para os amigos como "jogando agora"). */
+const tituloAtual = () => (FONTE_TESTE ? 'Fonte de teste' : st.fontes.find((f) => f.key === st.fonteSel)?.titulo || 'Tela');
 $('trocar').onclick = () => trocarTela();
 $('atualizar-fontes').onclick = carregarFontes;
 $('usar-navegador').onclick = () => {
@@ -944,7 +989,7 @@ function escolherPerfil(p) {
 for (const b of document.querySelectorAll('.perfil button')) b.onclick = () => escolherPerfil(b.dataset.perfil);
 escolherPerfil(st.perfil);
 
-iniciarAmigos({ toast, abrirAba: () => $('aba-amigos').click(), linkAtual: () => (st.stream ? linkSala() : '') });
+iniciarAmigos({ toast, abrirAba: () => $('aba-amigos').click(), linkAtual: () => (st.stream ? linkSala() : ''), titulo: () => (st.stream ? tituloAtual() : ''), previa: () => (st.stream && !st.previaOculta ? $('previa') : null), aoMudarPerfil: () => st.sala && configurarSala() });
 conectar();
 atualizarStatus();
 aCada(5000, atualizarStatus, { sempre: true }); // status segue com a aba escondida: o link e a sala dependem dele

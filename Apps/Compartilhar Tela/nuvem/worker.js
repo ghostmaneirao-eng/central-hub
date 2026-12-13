@@ -87,12 +87,61 @@ code{font:600 16px ui-monospace,monospace;letter-spacing:.1em}p{margin:0;color:#
 
 const publico = (p) => ({ id: p.id, nome: p.nome, cor: p.cor, avatar: p.img?.avatar || 0, banner: p.img?.banner || 0, recado: p.recado || '' });
 
+// ---------- limite de uso (protege a cota gratis da Cloudflare) ----------
+// Contagem em memoria do isolate: sem gravar no KV (gravar tambem gasta cota). Melhor esforco, mas barra abuso.
+const contas = new Map();
+export function passouLimite(chave, max, janelaMs, agora = Date.now()) {
+  const c = contas.get(chave);
+  if (!c || agora - c.desde > janelaMs) {
+    contas.set(chave, { desde: agora, n: 1 });
+    if (contas.size > 5000) for (const [k, v] of contas) if (agora - v.desde > janelaMs) contas.delete(k);
+    return false;
+  }
+  return ++c.n > max;
+}
+
+// ---------- bilhete "sou seu amigo" (transmissao so para amigos) ----------
+async function chaveBilhete(kv) {
+  let s = await kv.get('cfg:segredo');
+  if (!s) {
+    s = aleatorio(48, 'abcdefghijklmnopqrstuvwxyz0123456789');
+    await kv.put('cfg:segredo', s);
+  }
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(s), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const deB64u = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function emitirBilhete(kv, de, para) {
+  const corpo = b64u(new TextEncoder().encode(JSON.stringify({ de, para, exp: Date.now() + 10 * 60_000 })));
+  const ass = b64u(await crypto.subtle.sign('HMAC', await chaveBilhete(kv), new TextEncoder().encode(corpo)));
+  return `${corpo}.${ass}`;
+}
+async function lerBilhete(kv, t) {
+  const [corpo, ass] = String(t || '').split('.');
+  if (!corpo || !ass) return null;
+  try {
+    const ok = await crypto.subtle.verify('HMAC', await chaveBilhete(kv), deB64u(ass), new TextEncoder().encode(corpo));
+    if (!ok) return null;
+    const d = JSON.parse(new TextDecoder().decode(deB64u(corpo)));
+    return d.exp > Date.now() ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+const STATUS = ['online', 'ausente', 'ocupado', 'invisivel'];
+const VISTO_MS = 6 * 60_000;
+/** Presenca vista pelos amigos: invisivel = fora; sem sinal por 6 min = fora. */
+const presenca = (p) => (p.status === 'invisivel' || Date.now() - (p.visto || 0) > VISTO_MS ? 'fora' : p.status || 'online');
+
 export default {
   async fetch(req, env) {
     const kv = env.CT;
     const url = new URL(req.url);
     const r = url.pathname.replace(/\/+$/, '') || '/';
+    const ip = req.headers.get('CF-Connecting-IP') || 'local';
     try {
+      if (passouLimite('ip:' + ip, 240, 60_000)) return erro(429, 'Muitos pedidos. Espere um minuto.');
       if (req.method === 'GET' && r === '/') return json({ nome: 'Transmitir Tela · amigos', ok: true });
       const img = /^\/img\/([a-z0-9]{16})\/(avatar|banner)$/.exec(r);
       if (req.method === 'GET' && img) {
@@ -108,6 +157,7 @@ export default {
       }
 
       if (req.method === 'POST' && r === '/perfil') {
+        if (ip !== 'local' && passouLimite('novo:' + ip, 5, 3_600_000)) return erro(429, 'Perfis demais criados daqui. Tente mais tarde.');
         const { nome, cor } = await req.json().catch(() => ({}));
         const n = nomeLimpo(nome);
         if (!n) return erro(400, 'Escolha um nome.');
@@ -119,24 +169,64 @@ export default {
         return json({ ...publico(p), codigo: p.codigo, token: `${id}.${segredo}` });
       }
 
+      if (req.method === 'POST' && r === '/bilhete/conferir') {
+        // o PC de quem transmite confere quem esta pedindo para entrar
+        const { bilhete } = await req.json().catch(() => ({}));
+        const d = await lerBilhete(kv, bilhete);
+        if (!d) return erro(404, 'Bilhete inválido ou vencido.');
+        const de = await lerPerfil(kv, d.de);
+        const para = await lerPerfil(kv, d.para);
+        if (!de || !para || !para.amigos.includes(de.id)) return erro(403, 'Não são amigos.');
+        return json({ de: publico(de), para: d.para });
+      }
+
       const eu = await autenticar(req, kv);
       if (!eu) return erro(401, 'Perfil não reconhecido.');
+      if (passouLimite('eu:' + eu.id, 120, 60_000)) return erro(429, 'Muitos pedidos. Espere um minuto.');
 
       if (req.method === 'GET' && r === '/eu') {
-        if (await garantirCodigo(kv, eu)) await salvar(kv, eu);
+        let mudou = await garantirCodigo(kv, eu);
+        if (Date.now() - (eu.visto || 0) > 4 * 60_000) {
+          eu.visto = Date.now(); // presenca: grava no maximo a cada 4 min (economiza escrita no KV)
+          mudou = true;
+        }
+        const avisos = eu.avisos || [];
+        if (avisos.length) {
+          eu.avisos = [];
+          mudou = true;
+        }
+        if (mudou) await salvar(kv, eu);
         const amigos = await Promise.all(eu.amigos.map(async (id) => {
           const a = await lerPerfil(kv, id);
           if (!a) return null;
           const v = await kv.get('v:' + id, 'json');
-          return { ...publico(a), aoVivo: v ? { link: v.link, desde: v.desde, titulo: v.titulo || '' } : null };
+          return {
+            ...publico(a),
+            presenca: presenca(a),
+            agenda: a.agenda && a.agenda.quando > Date.now() - 3_600_000 ? a.agenda : null,
+            ultima: (a.historico || []).at(-1) || null,
+            aoVivo: v ? { link: v.link, desde: v.desde, titulo: v.titulo || '', miniatura: v.miniatura || '' } : null,
+          };
         }));
+        const bloqueados = (await Promise.all((eu.bloqueados || []).map((id) => lerPerfil(kv, id)))).filter(Boolean).map(publico);
         const pedidos = (await Promise.all(eu.pedidos.map((id) => lerPerfil(kv, id)))).filter(Boolean).map(publico);
         const enviados = (await Promise.all(eu.enviados.map((id) => lerPerfil(kv, id)))).filter(Boolean).map(publico);
-        return json({ eu: { ...publico(eu), codigo: eu.codigo, codigoAte: (eu.codigoEm || 0) + CODIGO_MS }, amigos: amigos.filter(Boolean), pedidos, enviados });
+        return json({ eu: { ...publico(eu), codigo: eu.codigo, codigoAte: (eu.codigoEm || 0) + CODIGO_MS, status: eu.status || 'online', agenda: eu.agenda || null, historico: eu.historico || [] }, amigos: amigos.filter(Boolean), pedidos, enviados, bloqueados, avisos });
       }
 
       if (req.method === 'PATCH' && r === '/eu') {
-        const { nome, cor, recado } = await req.json().catch(() => ({}));
+        const { nome, cor, recado, status, agenda } = await req.json().catch(() => ({}));
+        if (status !== undefined) {
+          if (!STATUS.includes(status)) return erro(400, 'Status inválido.');
+          eu.status = status;
+          eu.visto = Date.now();
+        }
+        if (agenda === null) eu.agenda = null;
+        else if (agenda) {
+          const quando = Number(agenda.quando);
+          if (!Number.isFinite(quando) || quando < Date.now() - 60_000 || quando > Date.now() + 30 * 864e5) return erro(400, 'Data inválida (até 30 dias).');
+          eu.agenda = { quando, titulo: nomeLimpo(agenda.titulo).slice(0, 60) };
+        }
         if (nome !== undefined) {
           const n = nomeLimpo(nome);
           if (!n) return erro(400, 'Escolha um nome.');
@@ -183,6 +273,8 @@ export default {
         if (eu.amigos.length >= MAX_AMIGOS) return erro(400, 'Limite de amigos atingido.');
         const outro = await lerPerfil(kv, id);
         if (!codigoValido(outro, c)) return erro(404, 'Esse código já venceu: ele muda a cada 10 minutos. Peça o código atual.');
+        if ((outro.bloqueados || []).includes(eu.id)) return erro(404, 'Esse código já venceu: ele muda a cada 10 minutos. Peça o código atual.'); // nao revela o bloqueio
+        if ((eu.bloqueados || []).includes(outro.id)) return erro(409, 'Você bloqueou essa pessoa. Desbloqueie antes.');
         if (eu.pedidos.includes(id)) {
           // a outra pessoa ja tinha pedido: vira amizade direto
           eu.pedidos = eu.pedidos.filter((x) => x !== id);
@@ -198,10 +290,35 @@ export default {
         return json({ ok: true, amigo: publico(outro), aceito: false });
       }
 
-      const m = /^\/amigos\/([a-z0-9]{16})(\/aceitar|\/recusar)?$/.exec(r);
+      const m = /^\/amigos\/([a-z0-9]{16})(\/aceitar|\/recusar|\/bloquear|\/desbloquear|\/chamar|\/bilhete)?$/.exec(r);
       if (m) {
         const outro = await lerPerfil(kv, m[1]);
         if (!outro) return erro(404, 'Perfil não existe mais.');
+        if (req.method === 'POST' && m[2] === '/bilhete') {
+          if (!eu.amigos.includes(outro.id)) return erro(403, 'Vocês não são amigos.');
+          return json({ bilhete: await emitirBilhete(kv, eu.id, outro.id) });
+        }
+        if (req.method === 'POST' && m[2] === '/chamar') {
+          // "vem assistir": cai nos avisos do amigo (no maximo 1 por minuto para a mesma pessoa)
+          if (!eu.amigos.includes(outro.id)) return erro(403, 'Vocês não são amigos.');
+          if (passouLimite(`chamar:${eu.id}:${outro.id}`, 1, 60_000)) return erro(429, 'Você já chamou essa pessoa agora há pouco.');
+          const v = await kv.get('v:' + eu.id, 'json');
+          outro.avisos = [...(outro.avisos || []).slice(-19), { tipo: 'chamado', de: publico(eu), link: v?.link || '', em: Date.now() }];
+          await salvar(kv, outro);
+          return json({ ok: true });
+        }
+        if (req.method === 'POST' && m[2] === '/bloquear') {
+          for (const k of ['pedidos', 'enviados', 'amigos']) eu[k] = eu[k].filter((x) => x !== outro.id);
+          for (const k of ['pedidos', 'enviados', 'amigos']) outro[k] = outro[k].filter((x) => x !== eu.id);
+          eu.bloqueados = [...new Set([...(eu.bloqueados || []), outro.id])];
+          await Promise.all([salvar(kv, eu), salvar(kv, outro)]);
+          return json({ ok: true });
+        }
+        if (req.method === 'POST' && m[2] === '/desbloquear') {
+          eu.bloqueados = (eu.bloqueados || []).filter((x) => x !== outro.id);
+          await salvar(kv, eu);
+          return json({ ok: true });
+        }
         if (req.method === 'POST' && m[2] === '/aceitar') {
           if (!eu.pedidos.includes(outro.id)) return erro(404, 'Pedido não encontrado.');
           eu.pedidos = eu.pedidos.filter((x) => x !== outro.id);
@@ -219,14 +336,21 @@ export default {
 
       if (r === '/aovivo') {
         if (req.method === 'DELETE') {
+          const v = await kv.get('v:' + eu.id, 'json');
           await kv.delete('v:' + eu.id);
+          if (v) {
+            eu.historico = [...(eu.historico || []).slice(-19), { desde: v.desde, ate: Date.now(), titulo: v.titulo || '' }];
+            if (eu.agenda && eu.agenda.quando < Date.now() + 3_600_000) eu.agenda = null; // a transmissao marcada aconteceu
+            await salvar(kv, eu);
+          }
           return json({ ok: true });
         }
         if (req.method === 'PUT') {
-          const { link, titulo } = await req.json().catch(() => ({}));
+          const { link, titulo, miniatura } = await req.json().catch(() => ({}));
           if (!linkValido(link)) return erro(400, 'Link inválido.');
+          const mini = typeof miniatura === 'string' && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(miniatura) && miniatura.length < 60_000 ? miniatura : '';
           const antes = await kv.get('v:' + eu.id, 'json');
-          await kv.put('v:' + eu.id, JSON.stringify({ link, titulo: nomeLimpo(titulo), desde: antes?.desde || Date.now() }), { expirationTtl: AO_VIVO_TTL });
+          await kv.put('v:' + eu.id, JSON.stringify({ link, titulo: nomeLimpo(titulo).slice(0, 60), miniatura: mini, desde: antes?.desde || Date.now() }), { expirationTtl: AO_VIVO_TTL });
           return json({ ok: true });
         }
       }
