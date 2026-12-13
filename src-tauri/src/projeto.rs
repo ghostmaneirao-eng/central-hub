@@ -474,6 +474,11 @@ fn encerrar_processos(app: &Path) {
     let _ = Command::new("powershell").args(["-NoProfile", "-Command", &ps]).creation_flags(SEM_JANELA).output();
 }
 
+/// Nome de pacote npm: so letras, numeros e @ / . _ -; barra metacaracteres do cmd (& | > ^ etc).
+fn nome_npm_seguro(v: &str) -> bool {
+    !v.is_empty() && v.len() <= 214 && v.chars().all(|c| c.is_ascii_alphanumeric() || "@/._-".contains(c))
+}
+
 fn rodou(prog: &str, args: &[&str]) -> bool {
     Command::new(prog).args(args).creation_flags(SEM_JANELA).output().map(|o| o.status.success()).unwrap_or(false)
 }
@@ -492,6 +497,7 @@ pub fn uninstall_project(app: &Path, sel: &[Sel], lixeira: &dyn Fn(&Path) -> Res
         let v = s.value.as_str();
         match s.kind.as_str() {
             "pip" => pip.push(v),
+            "npm" if !nome_npm_seguro(v) => log.push(format!("npm: nome recusado por seguranca: {v}")),
             "npm" => log.push(if rodou("cmd", &["/C", "npm", "rm", "-g", v]) { format!("Pacote npm global removido: {v}") } else { format!("npm: não foi possível remover {v}") }),
             "winget" => log.push(if rodou("winget", &["uninstall", "--id", v, "-e", "--silent", "--disable-interactivity"]) {
                 format!("Programa desinstalado (winget): {v}")
@@ -550,6 +556,14 @@ pub fn para_lixeira(p: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+    #[test]
+    fn npm_recusa_metacaracteres() {
+        assert!(nome_npm_seguro("@scope/pacote-1.2"));
+        assert!(!nome_npm_seguro("x & del C:\\"));
+        assert!(!nome_npm_seguro("a|b"));
+        assert!(!nome_npm_seguro(""));
+    }
+
 
     fn pasta(nome: &str) -> PathBuf {
         let r = std::env::temp_dir().join(format!("central-teste-proj-{nome}-{}", std::process::id()));

@@ -19,11 +19,11 @@ interface Props {
 export function Folha({ children, onClose, wide, side, lado, label }: Props) {
   const reduzir = useReducedMotion();
   const fora = reduzir
-    ? { opacity: 0, filter: "blur(4px)" }
+    ? { opacity: 0 }
     : side
       ? { opacity: 0, x: 56 }
-      : { opacity: 0, y: 12, scale: 0.96, filter: "blur(4px)" };
-  const dentro = reduzir ? { opacity: 1, filter: "blur(0px)" } : side ? { opacity: 1, x: 0 } : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" };
+      : { opacity: 0, y: 12, scale: 0.97 };
+  const dentro = reduzir ? { opacity: 1 } : side ? { opacity: 1, x: 0 } : { opacity: 1, y: 0, scale: 1 };
 
   return (
     <Dialog.Root open onOpenChange={(a) => !a && onClose()} modal>
@@ -37,7 +37,7 @@ export function Folha({ children, onClose, wide, side, lado, label }: Props) {
           aria-modal="true"
           aria-label={label}
           initial={fora}
-          animate={{ ...dentro, transition: reduzir ? { duration: 0.15 } : mola.heavy }}
+          animate={{ ...dentro, transition: reduzir ? { duration: 0.15 } : mola.entrance }}
           exit={{ ...fora, transition: reduzir ? { duration: 0.1 } : mola.snappy }}
         >
           <Dialog.Title className="sr-only">{label}</Dialog.Title>
