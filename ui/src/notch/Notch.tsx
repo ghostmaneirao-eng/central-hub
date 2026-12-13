@@ -6,7 +6,7 @@
 // (c) janela: tamanho FIXO e transparente; o mouse atravessa tudo fora da barra
 //     (setIgnoreCursorEvents), e um laco de 40 ms ve onde o cursor esta. Assim a barra anima so por
 //     dentro, sem redimensionar a janela (era isso que a fazia pular para o lado e travar).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { availableMonitors, cursorPosition, getCurrentWindow, PhysicalPosition, type Monitor } from "@tauri-apps/api/window";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -16,7 +16,8 @@ import { IconeDoApp } from "../ui/Icones";
 import { usePerfil } from "../lib/perfil";
 import { Avatar } from "../perfil/Avatar";
 import { TextoRolando } from "../ui/TextoRolando";
-import { EngrenagemMetalica } from "../efeitos/EngrenagemMetalica";
+// a engrenagem e um shader WebGL: so carrega quando a barra abre pela primeira vez
+const EngrenagemMetalica = lazy(() => import("../efeitos/EngrenagemMetalica").then((m) => ({ default: m.EngrenagemMetalica })));
 
 export type EstadoNotch = "compacto" | "aberto";
 export type Horizontal = "e" | "c" | "d";
@@ -282,6 +283,8 @@ export function Notch() {
   const nomesDaPilula = ["Central", perfil?.nome.split(" ")[0] ?? "", ...apps.filter((p) => ativos[p.id]).map((p) => p.name)];
   const relogio = hora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const aberto = estado === "aberto";
+  const [jaAbriu, setJaAbriu] = useState(false);
+  if (aberto && !jaAbriu) setJaAbriu(true);
   const encaixe = ancora.v === "t" && ancora.h === "c";
 
   return (
@@ -327,7 +330,11 @@ export function Notch() {
                 </div>
                 <span className="grow" />
                 <button className="nt-gear" onClick={restaurar} aria-label="Abrir a Central" title="Abrir a Central">
-                  <EngrenagemMetalica className={qtd ? "gira-devagar" : ""} />
+                  {jaAbriu && (
+                    <Suspense fallback={null}>
+                      <EngrenagemMetalica className={qtd ? "gira-devagar" : ""} />
+                    </Suspense>
+                  )}
                 </button>
               </header>
               <div className="nt-trilho" ref={trilho} onMouseMove={moverTrilho} onMouseLeave={() => (velocidade.current = 0)} role="list">

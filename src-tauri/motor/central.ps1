@@ -754,6 +754,21 @@ function Get-LojaToken {
   if ($LASTEXITCODE -ne 0) { return '' }
   return $t
 }
+# Chaves publicas que assinam o catalogo.json da Release (RSA 3072, PKCS#1 v1.5 / SHA-256). A privada fica
+# so no PC de quem publica. Para trocar de chave: publique uma versao com a nova AQUI junto da antiga, depois
+# remova a antiga. Sem assinatura valida a loja e as atualizacoes sao recusadas.
+$Script:ChavesLoja = @(
+  '<RSAKeyValue><Modulus>ldjNyKxYL3JjkLDeCXdssaN6uZSwMlCtW1C0Q9kuuAb8wQFsBtCV0SkTGdGqBUJwPRSNP/3ZR/RFigsPZm4KMdNdcsWhaYMNg0Xgcclhampdt9xW60GpHdGNRO2xHVUEOosXpSLyHJ+L/V1bu7ZYCEob5p6Q9/04tircohHK4k8UFDplTJZxrAW3D6Lqe3+sY6BuHfODr+t8MXOOSel1IN987UYy3MbEQVgpzDJQj+xYYZ1UM1Aeoy9u15K9/Ox2IbKIWtNrBWk5qxFVmXKkXcH5tSzSA1FmA2EhpRFC4fMNk+ZBU5slELp4qTgnKpE1EObzKumSre28JjcxXVGuHF4kSpfIbwIQ7Ch83dNn8knWieQNdFuQFW4F3csvrRZUiAt7kcD38FACepWhwqVINPjdaggRekwM4xR2jTYdy3imhzxI+VObvZJ0wureoWmSbZveMWDUXgc+NL5wQ5Xv6olQ3gjXTlhOsLw6N0Xy6/dpDsNoy5kGr8LNo+PDsGDV</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
+)
+function Test-AssinaturaLoja([string]$arquivo, [string]$assinatura) {
+  try { $sig = [Convert]::FromBase64String(([IO.File]::ReadAllText($assinatura)).Trim()) } catch { return $false }
+  $dados = [IO.File]::ReadAllBytes($arquivo)
+  foreach ($k in $Script:ChavesLoja) {
+    $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider
+    try { $rsa.FromXmlString($k); if ($rsa.VerifyData($dados, 'SHA256', $sig)) { return $true } } catch {} finally { $rsa.Dispose() }
+  }
+  return $false
+}
 function Get-Loja {
   if ($env:CENTRAL_LOJA_PASTA) {
     $f = Join-Path $env:CENTRAL_LOJA_PASTA 'catalogo.json'
@@ -777,7 +792,14 @@ function Get-Loja {
   }
   $loja = @{ assets = @($rel.assets); cab = $cab; repo = $repo; pasta = '' }
   $tmp = Join-Path $env:TEMP ('central-catalogo-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.json')
-  try { Get-LojaArquivo $loja 'catalogo.json' $tmp; $loja.catalogo = Read-Json $tmp } finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+  try {
+    Get-LojaArquivo $loja 'catalogo.json' $tmp
+    $a = $loja.assets | Where-Object { $_.name -eq 'catalogo.json.sig' } | Select-Object -First 1
+    if (-not $a) { Fail 'A versão publicada não tem assinatura (catalogo.json.sig). Por segurança, nada foi baixado.' 4 }
+    Get-LojaArquivo $loja 'catalogo.json.sig' "$tmp.sig"
+    if (-not (Test-AssinaturaLoja $tmp "$tmp.sig")) { Fail 'A assinatura do catálogo não confere. Por segurança, nada foi baixado.' 4 }
+    $loja.catalogo = Read-Json $tmp
+  } finally { Remove-Item $tmp, "$tmp.sig" -Force -ErrorAction SilentlyContinue }
   return $loja
 }
 function Get-LojaArquivo($loja, [string]$nome, [string]$destino) {

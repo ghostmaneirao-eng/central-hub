@@ -26,6 +26,26 @@ export function PrimeiroLogin({ apps, onFim }: { apps: number; onFim: () => void
   const [p, setP] = useState<Perfil>(perfilVazio);
   const [mexeuUsuario, setMexeuUsuario] = useState(false);
   const [erroSalvar, setErroSalvar] = useState("");
+  // "Pular" (1.13.16): botao, Esc, Enter ou clique terminam a intro na hora; quem pulou uma vez nao ve de novo
+  const [pulou, setPulou] = useState(() => localStorage.getItem("central.intro.pulada") === "1");
+  const [introRodando, setIntroRodando] = useState(!pulou);
+  const pular = () => {
+    setPulou(true);
+    setIntroRodando(false);
+    try {
+      localStorage.setItem("central.intro.pulada", "1");
+    } catch {}
+  };
+  useEffect(() => {
+    if (!introRodando) return;
+    const fim = window.setTimeout(() => setIntroRodando(false), 2200);
+    const tecla = (e: KeyboardEvent) => (e.key === "Escape" || e.key === "Enter" || e.key === " ") && pular();
+    window.addEventListener("keydown", tecla);
+    return () => {
+      clearTimeout(fim);
+      window.removeEventListener("keydown", tecla);
+    };
+  }, [introRodando]);
   const campo = useRef<HTMLInputElement>(null);
   const muda = (parte: Partial<Perfil>) => setP((a) => ({ ...a, ...parte }));
 
@@ -65,11 +85,19 @@ export function PrimeiroLogin({ apps, onFim }: { apps: number; onFim: () => void
   return (
     <motion.div className="pf-oobe" role="dialog" aria-modal="true" aria-label="Criar seu perfil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }}>
       <div className="pf-oobe-fundo" aria-hidden="true" style={{ ["--pf-cor" as string]: p.cor }} />
-      <FundoIntro />
+      <FundoIntro pular={pulou} />
+      {/* fora da secao animada: fixed dentro de pai com transform fica preso ao pai */}
+      <AnimatePresence>
+        {passo === -1 && introRodando && !reduzir && (
+          <motion.button key="pular" type="button" className="pf-pular" onClick={pular} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.3, duration: 0.2 } }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
+            Pular <kbd>Esc</kbd>
+          </motion.button>
+        )}
+      </AnimatePresence>
       <AnimatePresence mode="wait">
         {passo === -1 ? (
           <motion.section key="bv" className="pf-bv" {...slide}>
-            <motion.div className="pf-bv-texto" initial={reduzir ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduzir ? 0 : 1.75, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+            <motion.div key={pulou ? "texto-ja" : "texto-intro"} className="pf-bv-texto" initial={reduzir ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduzir || pulou ? 0 : 1.75, duration: pulou ? 0.2 : 0.45, ease: [0.22, 1, 0.36, 1] }}>
               <span className="pf-bv-gear">
                 <EngrenagemMetalica className="gira-devagar" />
               </span>
@@ -81,7 +109,7 @@ export function PrimeiroLogin({ apps, onFim }: { apps: number; onFim: () => void
                 </Botao>
               </div>
             </motion.div>
-            <IntroAvatares />
+            <IntroAvatares pular={pulou} />
           </motion.section>
         ) : (
           <motion.section key="etapas" className="pf-etapas" {...slide}>

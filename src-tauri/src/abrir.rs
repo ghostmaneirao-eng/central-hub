@@ -139,7 +139,7 @@ pub fn preparar_notch<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     // tamanho fixo: a barra anima dentro da janela transparente; a interface deixa o mouse atravessar
     // tudo fora da barra (set_ignore_cursor_events), entao a janela nunca muda de tamanho
     let (w, h) = (700.0, 320.0);
-    WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("index.html".into()))
+    WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("notch.html".into()))
         .title("Central")
         .inner_size(w, h)
         .position(x + (larg - w) / 2.0, y)

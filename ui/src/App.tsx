@@ -1,22 +1,12 @@
 // Janela principal da Central (`Yne`). tela de Inicio (cabecalho, filtros, grade, rodape, vazio,
 // boas-vindas, splash, avisos, lixeira, soltar pacote, tela cheia, atualizacao automatica).
-import { entregarVideos, temReceptor } from "./lib/soltarVideos";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { temReceptor } from "./lib/soltarVideos";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { chamar } from "./api";
-import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { EngrenagemMetalica } from "./efeitos/EngrenagemMetalica";
 import { DetalheDoApp } from "./detalhe/DetalheDoApp";
-import { Desinstalar } from "./folhas/Desinstalar";
-import { Editar } from "./folhas/Editar";
-import { Exportar } from "./folhas/Exportar";
-import { Instalar } from "./folhas/Instalar";
-import { InstalarPacotes } from "./folhas/InstalarPacotes";
-import { Limpar } from "./folhas/Limpar";
-import { Sobre } from "./folhas/Sobre";
-import { Perfil } from "./folhas/Perfil";
 import { usePerfil } from "./lib/perfil";
 import { Avatar } from "./perfil/Avatar";
 import { PrimeiroLogin } from "./perfil/PrimeiroLogin";
@@ -30,12 +20,8 @@ import { useBiblioteca } from "./inicio/useBiblioteca";
 import { useCursorTexto } from "./inicio/useCursorTexto";
 import { mola } from "./lib/movimento";
 import {
-  aplicarAtualizacao,
-  atualizacaoPendente,
   desinstalarProjeto,
   escolherPacotes,
-  esperar,
-  formatarBytes,
   manterViva,
   prepararPacote,
   previaDesinstalar,
@@ -57,20 +43,15 @@ import { Dica } from "./ui/Dica";
 import { Folha } from "./ui/Folha";
 import { Icone } from "./ui/Icones";
 import { useLimpezaAutomatica } from "./paineis/limpeza/automatica";
+import { SEM_ATUALIZACAO, useAtualizacaoAutomatica } from "./inicio/useAtualizacaoAutomatica";
+import { useEventosDaCentral } from "./inicio/useEventosDaCentral";
+import { useTelaCheia } from "./inicio/useTelaCheia";
+import { useSoltarArquivos } from "./inicio/useSoltarArquivos";
+import { useAtalhos } from "./inicio/useAtalhos";
+import { conteudoDaFolha as montarFolha, TITULO_FOLHA, type FolhaAberta } from "./inicio/folhas";
 
 // O cracha usa three.js (~600 KB): so carrega quando a folha Sobre abre.
 const CrachaDaCentral = lazy(() => import("./efeitos/cracha/CrachaDaCentral").then((m) => ({ default: m.CrachaDaCentral })));
-
-type FolhaAberta =
-  | { kind: "sobre" }
-  | { kind: "perfil" }
-  | { kind: "adicionar" }
-  | { kind: "instalar" }
-  | { kind: "export" }
-  | { kind: "install"; files: string[]; fromInbox?: boolean }
-  | { kind: "clean"; ids: string[] }
-  | { kind: "edit"; id: string }
-  | { kind: "uninstall"; id: string };
 
 const CATEGORIAS = [
   { key: "ferramenta", title: "Ferramentas" },
@@ -83,17 +64,6 @@ const FILTROS = [{ key: "todos", label: "Todos" }, { key: "ativos", label: "Ativ
 const ALVOS_DO_CURSOR = ALVOS_PADRAO;
 
 
-const TITULO_FOLHA: Record<FolhaAberta["kind"], string> = {
-  sobre: "Sobre a Central",
-  perfil: "Seu perfil",
-  adicionar: "Adicionar",
-  instalar: "Instalar",
-  export: "Exportar para compartilhar",
-  install: "Instalar ou atualizar pacote",
-  clean: "Limpar",
-  edit: "Editar app",
-  uninstall: "Desinstalar app",
-};
 
 export default function App() {
   useLimpezaAutomatica(); // Otimizador: limpeza automatica opcional (desligada ate o usuario ligar)
@@ -119,29 +89,15 @@ export default function App() {
   const [filtro, setFiltro] = useState("todos");
   const [pulouBoasVindas, setPulouBoasVindas] = useState(false);
   const perfil = usePerfil();
-  const [soltando, setSoltando] = useState(false);
   const [raiz, setRaiz] = useState("");
-  const [, setTelaCheia] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [sobreLixeira, setSobreLixeira] = useState(false);
   const [faseLixeira, setFaseLixeira] = useState<FaseLixeira | null>(null);
-  const [embutida, setEmbutida] = useState<{ url: string; title: string; max: boolean } | null>(null);
-  const cheiaPelaEmbutida = useRef(false);
   const tema = useTema();
   const reduzir = !!useReducedMotion();
   const procs = useProcessos();
   const folhaRef = useRef<FolhaAberta | null>(null);
-  const atualizacaoFalhou = useRef(false);
-  const [atualizacao, setAtualizacao] = useState<{ central: boolean; apps: string[]; ocupado: boolean; erro: string }>({ central: false, apps: [], ocupado: false, erro: "" });
   folhaRef.current = folha;
-  /** O que tem versao mais nova no GitHub (evento `novidades`). */
-  const [novidades, setNovidades] = useState<string[]>([]);
-  useEffect(() => {
-    const fora = listen<string[]>("novidades", ({ payload }) => setNovidades(payload));
-    return () => {
-      fora.then((f) => f());
-    };
-  }, []);
   useCursorTexto();
 
   // Avisos pelo sonner (2026-12-12): mesmo texto nao repete (id = texto), 3,6 s, pausa com o mouse em cima.
@@ -168,6 +124,9 @@ export default function App() {
   );
   const folhaAberta = useCallback(() => !!folhaRef.current, []);
   const { projetos, tamanhos, ativosFora, salvar, medir, atual } = useBiblioteca({ avisar, instalar, folhaAberta });
+  const { embutida, abrirEmbutida, fecharEmbutida, alternarTelaCheia } = useTelaCheia();
+  const soltando = useSoltarArquivos(instalar);
+  const { atualizacao, setAtualizacao, atualizarAgora } = useAtualizacaoAutomatica(procs, projetos, avisar);
 
   // X: a Central encolhe subindo ate o topo da tela e vira a barra (sem fechar; continua na bandeja)
   const fecharParaBarra = useCallback(() => {
@@ -181,29 +140,22 @@ export default function App() {
         .finally(() => window.setTimeout(() => html.classList.remove("indo-para-barra"), 120));
     }, reduzir ? 0 : 340);
   }, []);
+  const novidades = useEventosDaCentral(setAberto, fecharParaBarra);
+  useAtalhos({
+    alternarPaleta: () => setPaleta((p) => !p),
+    lista: () => atual.current,
+    abrirApp: (id) => {
+      setFolha(null);
+      setAberto(id);
+    },
+    alternarTelaCheia: () => void alternarTelaCheia(),
+    voltar: () => {
+      if (embutida) void fecharEmbutida();
+      else if (folha) setFolha(null);
+      else setAberto(null);
+    },
+  });
 
-  // pagina de outro app por cima da Central; "max" tambem poe a janela em tela cheia
-  async function abrirEmbutida(url: string, title: string, max: boolean) {
-    setEmbutida({ url, title, max });
-    if (!max) return;
-    try {
-      const w = getCurrentWindow();
-      if (!(await w.isFullscreen())) {
-        await w.setFullscreen(true);
-        setTelaCheia(true);
-        cheiaPelaEmbutida.current = true;
-      }
-    } catch {}
-  }
-  const fecharEmbutida = useCallback(async () => {
-    setEmbutida(null);
-    if (!cheiaPelaEmbutida.current) return;
-    cheiaPelaEmbutida.current = false;
-    try {
-      await getCurrentWindow().setFullscreen(false);
-      setTelaCheia(false);
-    } catch {}
-  }, []);
 
   useEffect(() => {
     raizDaCentral().then(setRaiz).catch(() => {});
@@ -211,73 +163,8 @@ export default function App() {
     return () => clearTimeout(t);
   }, []);
 
-  // soltar pacote ou pasta na janela
-  useEffect(() => {
-    let vivo = true;
-    let fora: (() => void) | undefined;
-    getCurrentWebview()
-      .onDragDropEvent((e) => {
-        const t = e.payload.type;
-        if (t === "enter" || t === "over") setSoltando(true);
-        else if (t === "leave") setSoltando(false);
-        else if (t === "drop") {
-          setSoltando(false);
-          const resto = entregarVideos(e.payload.paths);
-          if (resto.length) instalar(resto);
-        }
-      })
-      .then((f) => {
-        fora = f;
-        if (!vivo) f();
-      })
-      .catch(() => {});
-    return () => {
-      vivo = false;
-      fora?.();
-    };
-  }, [avisar, instalar]);
 
-  const alternarTelaCheia = useCallback(async () => {
-    try {
-      const w = getCurrentWindow();
-      const cheia = !(await w.isFullscreen());
-      await w.setFullscreen(cheia);
-      setTelaCheia(cheia);
-    } catch {}
-  }, []);
 
-  // F11 e Esc
-  useEffect(() => {
-    const tecla = (e: KeyboardEvent) => {
-      // Fase 3: Ctrl+K abre a paleta; Ctrl+1..9 abre o app daquela posicao da grade.
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPaleta((p) => !p);
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key)) {
-        const p = atual.current?.[Number(e.key) - 1];
-        if (p) {
-          e.preventDefault();
-          setFolha(null);
-          setAberto(p.id);
-        }
-        return;
-      }
-      if (e.key === "F11") {
-        e.preventDefault();
-        alternarTelaCheia();
-        return;
-      }
-      if (e.key === "Escape" && !document.fullscreenElement) {
-        if (embutida) fecharEmbutida();
-        else if (folha) setFolha(null);
-        else setAberto(null);
-      }
-    };
-    window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
-  }, [folha, embutida, alternarTelaCheia, fecharEmbutida]);
 
   const ativo = (p: Projeto) => !!procs.running[p.id] || !!ativosFora[p.id];
   const projetoAberto = projetos?.find((p) => p.id === aberto);
@@ -296,114 +183,6 @@ export default function App() {
   qtdAtivosRef.current = qtdAtivos;
   const visiveis = (projetos ?? []).filter((p) => filtro === "todos" || (filtro === "ativos" ? ativo(p) : p.category === filtro));
 
-  // Auto-atualizacao (pedido 2026-12-08: "qualquer alteracao nos arquivos ele atualiza").
-  // - Central nova (Central.novo.exe): aplica sozinha assim que nenhum app estiver rodando; com app
-  //   rodando, espera ele parar (o pop-up continua oferecendo "Atualizar agora").
-  // - Codigo de um app rodando mudou: reinicia so aquele app, sozinho.
-  const [centralPendente, setCentralPendente] = useState(false);
-  useEffect(() => {
-    let vivo = true;
-    const verificar = async () => {
-      if (!vivo || atualizacaoFalhou.current || !(await atualizacaoPendente().catch(() => false))) return;
-      setCentralPendente(true);
-      setAtualizacao((a) => ({ ...a, central: true }));
-    };
-    verificar();
-    const fora = listen("update-ready", verificar);
-    const doNotch = listen<string>("notch-abrir", (e) => setAberto(e.payload));
-    const pedirBarra = listen("fechar-para-barra", () => fecharParaBarra());
-    pedirBarra.catch(() => {});
-    doNotch.catch(() => {});
-    const tiraNotch = () => {
-      doNotch.then((f) => f()).catch(() => {});
-      pedirBarra.then((f) => f()).catch(() => {});
-    };
-    return () => {
-      vivo = false;
-      fora.then((f) => f());
-      tiraNotch();
-    };
-  }, []);
-  // so os apps que a Central abriu fecham com ela; os ligados por fora nao seguram a atualizacao
-  const qtdDaCentral = Object.values(procs.running).filter(Boolean).length;
-  useEffect(() => {
-    if (!centralPendente || qtdDaCentral > 0 || atualizacaoFalhou.current) return;
-    avisar("Atualizando a Central…");
-    const t = setTimeout(
-      () =>
-        aplicarAtualizacao().catch((e) => {
-          atualizacaoFalhou.current = true;
-          setCentralPendente(false);
-          avisar(String(e));
-        }),
-      900,
-    );
-    return () => clearTimeout(t);
-  }, [centralPendente, qtdDaCentral, avisar]);
-
-  const projetosRef = useRef(projetos);
-  projetosRef.current = projetos;
-  const rodandoRef = useRef(procs.running);
-  rodandoRef.current = procs.running;
-  const reiniciando = useRef(new Set<string>());
-  useEffect(() => {
-    // varias gravacoes seguidas (salvar no editor) viram um reinicio so: espera 1,5 s sem mudanca
-    const espera = new Map<string, number>();
-    const fora = listen<{ path: string }>("app-changed", ({ payload }) => {
-      const p = projetosRef.current?.find((x) => x.path.toLowerCase() === payload.path.toLowerCase());
-      if (!p || !rodandoRef.current[p.id]) return;
-      clearTimeout(espera.get(p.id));
-      espera.set(
-        p.id,
-        window.setTimeout(async () => {
-          const acao = p.actions.find((a) => a.command && !a.window && !a.panel);
-          if (!acao || reiniciando.current.has(p.id) || !rodandoRef.current[p.id]) return;
-          reiniciando.current.add(p.id);
-          try {
-            await procs.stop(p.id, p).catch(() => {});
-            for (let i = 0; i < 40 && procs.isLive(p.id); i++) await esperar(200);
-            await procs.start(p, acao);
-            avisar(`${p.name} atualizado`);
-          } catch (e) {
-            avisar(`Não consegui reiniciar ${p.name}: ${String(e)}`);
-          } finally {
-            reiniciando.current.delete(p.id);
-          }
-        }, 1500),
-      );
-    });
-    return () => {
-      espera.forEach((t) => clearTimeout(t));
-      fora.then((f) => f());
-    };
-    // procs e estavel o bastante (mesmo uso do bloco antigo); avisar e memorizado
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [avisar]);
-
-  async function atualizarAgora() {
-    setAtualizacao((a) => ({ ...a, ocupado: true, erro: "" }));
-    const lista = projetosRef.current ?? [];
-    try {
-      if (atualizacao.central) {
-        // fecha todos os apps abertos pela Central e troca o .exe (o Rust reabre a Central nova)
-        await Promise.all(lista.filter((p) => procs.running[p.id]).map((p) => procs.stop(p.id, p).catch(() => {})));
-        await aplicarAtualizacao();
-        return;
-      }
-      for (const id of atualizacao.apps) {
-        const p = lista.find((x) => x.id === id);
-        const acao = p?.actions.find((a) => a.command && !a.window && !a.panel);
-        if (!p || !acao) continue;
-        await procs.stop(p.id, p).catch(() => {});
-        for (let i = 0; i < 40 && procs.isLive(p.id); i++) await esperar(200);
-        await procs.start(p, acao);
-      }
-      avisar(atualizacao.apps.length > 1 ? "Apps reabertos com a versão nova." : "App reaberto com a versão nova.");
-      setAtualizacao({ central: false, apps: [], ocupado: false, erro: "" });
-    } catch (e) {
-      setAtualizacao((a) => ({ ...a, ocupado: false, erro: String(e) }));
-    }
-  }
 
   // com app rodando, fechar a janela so esconde na bandeja
   useEffect(() => {
@@ -442,64 +221,7 @@ export default function App() {
   }
 
   const fecharFolha = () => setFolha(null);
-  /** O conteudo de cada folha (bloco `ii` de folhas do `Yne`). */
-  function conteudoDaFolha(f: FolhaAberta) {
-    const lista = projetos ?? [];
-    const doId = "id" in f ? lista.find((p) => p.id === f.id) : undefined;
-    switch (f.kind) {
-      case "clean":
-        return (
-          <Limpar
-            projects={lista.filter((p) => f.ids.includes(p.id))}
-            onClose={fecharFolha}
-            onDone={(liberado, apps) => {
-              apps.forEach(medir);
-              avisar(`${formatarBytes(liberado)} liberados`);
-              fecharFolha();
-            }}
-          />
-        );
-      case "edit":
-        return (
-          doId && (
-            <Editar
-              project={doId}
-              onClose={fecharFolha}
-              onSave={(novo) => {
-                salvar(lista.map((p) => (p.id === novo.id ? novo : p)));
-                medir(novo);
-                fecharFolha();
-              }}
-            />
-          )
-        );
-      case "instalar":
-      case "adicionar":
-        return <Instalar onClose={fecharFolha} onPick={(files) => setFolha({ kind: "install", files })} />;
-      case "export":
-        return <Exportar projects={lista} onClose={fecharFolha} />;
-      case "install":
-        return <InstalarPacotes files={f.files} fromInbox={f.fromInbox} onDone={() => avisar("Instalação concluída")} onClose={fecharFolha} />;
-      case "uninstall":
-        return (
-          doId && (
-            <Desinstalar
-              project={doId}
-              others={lista.filter((p) => p.id !== doId.id).map((p) => p.path)}
-              onClose={fecharFolha}
-              onRemoved={() => {
-                salvar(lista.filter((p) => p.id !== doId.id));
-                setAberto(null);
-              }}
-            />
-          )
-        );
-      case "sobre":
-        return <Sobre projects={lista} onClose={fecharFolha} />;
-      case "perfil":
-        return <Perfil apps={lista.length} onClose={fecharFolha} avisar={avisar} />;
-    }
-  }
+  const conteudoDaFolha = (f: FolhaAberta) => montarFolha(f, { projetos, fecharFolha, avisar, medir, salvar, setFolha, setAberto });
 
   // posicao do mouse dentro do cartao (brilho do CSS)
   const brilho = (e: PointerEvent<HTMLDivElement>) => {
@@ -738,7 +460,7 @@ export default function App() {
           ocupado={atualizacao.ocupado}
           erro={atualizacao.erro}
           onAtualizar={() => void atualizarAgora()}
-          onDepois={() => setAtualizacao({ central: false, apps: [], ocupado: false, erro: "" })}
+          onDepois={() => setAtualizacao(SEM_ATUALIZACAO)}
         />
         {menu && (() => {
           const p = projetos?.find((q) => q.id === menu.id);

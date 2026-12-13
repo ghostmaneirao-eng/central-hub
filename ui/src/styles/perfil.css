@@ -130,3 +130,9 @@
   .pf-av-anel, .pf-roda-orbita.gira { animation: none !important; }
   .pf-cartao { transform: none; }
 }
+
+/* botao "Pular" da intro do primeiro login (1.13.16): discreto, canto inferior direito, acima do fundo branco */
+.pf-pular { position: fixed; right: 24px; bottom: 24px; z-index: 5; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, .14); background: rgba(255, 255, 255, .72); color: #18181b; font: 500 13px/1 inherit; font-family: inherit; cursor: pointer; backdrop-filter: blur(8px); }
+.pf-pular:hover { background: rgba(255, 255, 255, .92); }
+.pf-pular:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.pf-pular kbd { font: 500 11px/1 inherit; font-family: inherit; padding: 3px 5px; border-radius: 5px; background: rgba(0, 0, 0, .08); }

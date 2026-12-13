@@ -1,6 +1,7 @@
 // Perfil da Central (2026-12-13): nome, @, foto, banner, cor, moldura animada, recado e redes.
 // Fica neste PC (localStorage). Imagens viram data URL ja reduzidas; GIF entra como esta (ate 2 MB).
 import { useSyncExternalStore } from "react";
+import { apagarImagens, carregarImagens, daReferencia, gravarImagem, paraReferencia } from "./imagensPerfil";
 
 export type Moldura = "nenhuma" | "aurora" | "pulso" | "orbita" | "neon";
 export type Presenca = "online" | "ausente" | "ocupado" | "invisivel";
@@ -50,22 +51,42 @@ export const perfilVazio = (): Perfil => ({
 });
 
 let cache: Perfil | null | undefined;
+let imagens: "faltam" | "carregando" | "prontas" = "faltam";
 
 export function lerPerfil(): Perfil | null {
   if (cache !== undefined) return cache;
+  let salvo: Perfil | null = null;
   try {
     const t = localStorage.getItem(CHAVE);
-    cache = t ? { ...perfilVazio(), ...JSON.parse(t) } : null;
+    salvo = t ? { ...perfilVazio(), ...JSON.parse(t) } : null;
   } catch {
-    cache = null;
+    salvo = null;
   }
-  return cache ?? null;
+  // fotos ficam no IndexedDB (imagensPerfil.ts); a primeira leitura as carrega e avisa a tela
+  if (salvo && imagens === "faltam") {
+    imagens = "carregando";
+    const antigo = salvo;
+    carregarImagens()
+      .then(() => (antigo.foto?.startsWith("data:") || antigo.banner?.startsWith("data:") ? salvarPerfil(antigo) : undefined)) // perfil de antes da 1.13.16
+      .finally(() => {
+        imagens = "prontas";
+        cache = undefined;
+        window.dispatchEvent(new Event(EVENTO));
+      });
+  }
+  // redes completas mesmo em perfil salvo com menos campos (perfil antigo ou incompleto derrubava o cartao)
+  cache = salvo && { ...salvo, redes: { ...perfilVazio().redes, ...salvo.redes }, foto: daReferencia(salvo.foto), banner: daReferencia(salvo.banner) };
+  return cache;
 }
 
 /** Grava; devolve false se nao coube (imagem grande demais para o armazenamento). */
 export function salvarPerfil(p: Perfil): boolean {
   try {
-    localStorage.setItem(CHAVE, JSON.stringify(p));
+    // a imagem vai para o IndexedDB; no localStorage fica so a referencia
+    // (antes das imagens carregarem, "sem foto" pode ser so "ainda nao leu": nao apaga nada)
+    if (p.foto?.startsWith("data:") || (!p.foto && imagens === "prontas")) void gravarImagem("foto", p.foto).catch(() => {});
+    if (p.banner?.startsWith("data:") || (!p.banner && imagens === "prontas")) void gravarImagem("banner", p.banner).catch(() => {});
+    localStorage.setItem(CHAVE, JSON.stringify({ ...p, foto: paraReferencia("foto", p.foto), banner: paraReferencia("banner", p.banner) }));
   } catch {
     return false;
   }
@@ -78,6 +99,7 @@ export function apagarPerfil() {
   try {
     localStorage.removeItem(CHAVE);
   } catch {}
+  void apagarImagens();
   cache = null;
   window.dispatchEvent(new Event(EVENTO));
 }

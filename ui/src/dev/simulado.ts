@@ -152,7 +152,7 @@ export function ligarSimulado() {
   (window as { __CENTRAL_SIMULADA__?: boolean }).__CENTRAL_SIMULADA__ = true;
   // ?perfil=demo: entra com um perfil ficticio (prints da documentacao)
   if (new URLSearchParams(location.search).get("perfil") === "demo")
-    localStorage.setItem("central.perfil", JSON.stringify({ nome: "Ana Souza", usuario: "ana.souza", cor: "#2F6FEB", moldura: "aurora", recado: "Fazendo vídeos e jogando à noite", presenca: "online", redes: {}, criadoEm: 1 }));
+    localStorage.setItem("central.perfil", JSON.stringify({ nome: "Ana Souza", usuario: "ana.souza", cor: "#2F6FEB", moldura: "aurora", recado: "Fazendo vídeos e jogando à noite", presenca: "online", redes: { instagram: "", facebook: "", tiktok: "" }, criadoEm: 1 }));
   if (atualizacaoSimulada) setTimeout(() => void emit("update-ready", null), 2500);
   // `?janela=panel-limpeza` (ou instalador/desinstalador) simula as outras janelas da Central.
   mockWindows(new URLSearchParams(location.search).get("janela") ?? "main");

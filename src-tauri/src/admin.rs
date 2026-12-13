@@ -8,6 +8,12 @@
 //!   `Admin\resposta.json` (a tarefa grava `resposta.tmp` e renomeia, para nunca ler pela metade).
 //! - `relaunch_admin` -> reabre a Central elevada.
 //!
+//! Seguranca (1.13.16): a tarefa NAO roda o `Central.exe` da pasta do usuario (gravavel por qualquer
+//! programa sem privilegio). `--preparar-admin` copia o exe para `%ProgramFiles%\Central\Admin`, que so
+//! administrador grava, e a tarefa aponta para essa copia. `admin_disponivel` so diz sim se a copia existe e
+//! tem o MESMO SHA-256 do exe atual (depois de uma atualizacao pede o UAC de novo), e `--tarefa-admin` recusa
+//! rodar fora dessa pasta (tarefa antiga apontando para a pasta do usuario).
+//!
 //! Os modos `--preparar-admin` e `--tarefa-admin` rodam no `main`, ANTES do Tauri (sem janela nem instancia unica).
 
 use std::os::windows::process::CommandExt;
@@ -44,7 +50,40 @@ pub fn pasta_troca() -> PathBuf {
     base.join("Admin")
 }
 
+/// Pasta so-administrador onde fica a copia usada pela tarefa.
+pub fn pasta_protegida() -> PathBuf {
+    let pf = std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles")).unwrap_or_else(|| "C:\\Program Files".into());
+    PathBuf::from(pf).join("Central").join("Admin")
+}
+
+pub fn exe_admin() -> PathBuf {
+    pasta_protegida().join("Central-Admin.exe")
+}
+
+/// `exe` esta dentro de `pasta`? (sem diferenciar maiusculas, como o Windows)
+pub fn dentro_de(exe: &Path, pasta: &Path) -> bool {
+    let n = |p: &Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let (e, d) = (n(exe), n(pasta));
+    !d.is_empty() && e.starts_with(&format!("{d}\\")) && !e.contains("..")
+}
+
+/// A copia protegida existe e e identica ao exe que esta rodando?
+fn copia_confere() -> bool {
+    let (Ok(atual), copia) = (std::env::current_exe(), exe_admin()) else { return false };
+    if !copia.is_file() {
+        return false;
+    }
+    match (crate::atualizacao::sha256(&atual), crate::atualizacao::sha256(&copia)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
 pub fn admin_disponivel() -> bool {
+    tarefa_existe() && copia_confere()
+}
+
+fn tarefa_existe() -> bool {
     Command::new("schtasks").args(["/Query", "/TN", TAREFA]).creation_flags(SEM_JANELA).output().map(|o| o.status.success()).unwrap_or(false)
 }
 
@@ -65,9 +104,14 @@ pub fn preparar_admin() -> Result<bool, String> {
     }
 }
 
-/// Modo `--preparar-admin` (ja elevado): cria a tarefa que roda `--tarefa-admin` com privilegio maximo.
+/// Modo `--preparar-admin` (ja elevado): copia o exe para a pasta protegida e cria a tarefa que roda essa
+/// copia com `--tarefa-admin` e privilegio maximo.
 pub fn criar_tarefa() -> i32 {
-    let Ok(exe) = std::env::current_exe() else { return 1 };
+    let Ok(atual) = std::env::current_exe() else { return 1 };
+    let exe = exe_admin();
+    if std::fs::create_dir_all(pasta_protegida()).is_err() || std::fs::copy(&atual, &exe).is_err() {
+        return 1;
+    }
     let tr = format!("\"{}\" --tarefa-admin", exe.display());
     let ok = Command::new("schtasks")
         .args(["/Create", "/F", "/TN", TAREFA, "/TR", &tr, "/SC", "ONCE", "/ST", "00:00", "/RL", "HIGHEST"])
@@ -95,6 +139,11 @@ pub fn montar_pedido(op: &str, ids: &[String]) -> Result<String, String> {
 
 /// Modo `--tarefa-admin` (elevado): executa o pedido e grava a resposta.
 pub fn executar_tarefa() -> i32 {
+    // So roda elevado a partir da copia protegida; tarefa antiga (exe na pasta do usuario) e recusada.
+    match std::env::current_exe() {
+        Ok(exe) if dentro_de(&exe, &pasta_protegida()) => {}
+        _ => return 3,
+    }
     let pasta = pasta_troca();
     let Ok(pedido) = std::fs::read_to_string(pasta.join("pedido.txt")) else { return 1 };
     let _ = std::fs::remove_file(pasta.join("pedido.txt"));
@@ -128,7 +177,7 @@ pub fn pedir(op: &str, ids: &[String], espera: Duration) -> Result<serde_json::V
         return Ok(serde_json::json!([]));
     }
     if !admin_disponivel() {
-        return Err("A permissão de administrador não foi preparada nesta instalação.".into());
+        return Err("A permissão de administrador precisa ser preparada de novo (a Central mudou de versão ou ainda não foi preparada).".into());
     }
     let texto = montar_pedido(op, ids)?;
     let pasta = pasta_troca();
@@ -187,6 +236,16 @@ mod testes {
         let v = esperar_resposta(&p, Duration::from_secs(1)).unwrap();
         assert_eq!(v[0]["id"], "wu");
         assert!(!p.exists(), "resposta lida e apagada");
+    }
+
+    #[test]
+    fn so_roda_dentro_da_pasta_protegida() {
+        let pf = Path::new("C:\\Program Files\\Central\\Admin");
+        assert!(dentro_de(Path::new("C:\\Program Files\\Central\\Admin\\Central-Admin.exe"), pf));
+        assert!(dentro_de(Path::new("c:/program files/central/admin/Central-Admin.exe"), pf));
+        assert!(!dentro_de(Path::new("C:\\Users\\voce\\Central\\Central.exe"), pf));
+        assert!(!dentro_de(Path::new("C:\\Program Files\\Central\\AdminX\\a.exe"), pf));
+        assert!(!dentro_de(Path::new("C:\\Program Files\\Central\\Admin\\..\\..\\x.exe"), pf));
     }
 
     #[test]
