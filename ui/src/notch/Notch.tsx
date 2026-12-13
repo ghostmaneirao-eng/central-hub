@@ -15,6 +15,8 @@ import { carregarProjetos, statusAgora, type Projeto } from "../lib/projetos";
 import { IconeDoApp } from "../ui/Icones";
 import { usePerfil } from "../lib/perfil";
 import { Avatar } from "../perfil/Avatar";
+import { TextoRolando } from "../ui/TextoRolando";
+import { EngrenagemMetalica } from "../efeitos/EngrenagemMetalica";
 
 export type EstadoNotch = "compacto" | "aberto";
 export type Horizontal = "e" | "c" | "d";
@@ -26,8 +28,8 @@ export interface Ancora {
 
 /** janela (px logicos) — igual ao `open_notch` do Rust */
 const JANELA = { w: 700, h: 320 };
-const COMPACTO = { w: 240, h: 34 };
-const ABERTO = { w: 640, h: 248 };
+const COMPACTO = { w: 190, h: 34 };
+const ABERTO = { w: 640, h: 204 };
 const TOLERANCIA_MS = 380;
 const CHAVE = "central.notch";
 const mola = { type: "spring", stiffness: 520, damping: 42, mass: 0.9 } as const;
@@ -233,12 +235,34 @@ export function Notch() {
     window.addEventListener("pointerup", () => window.removeEventListener("pointermove", mover), { once: true });
   };
 
+  // trilho de apps: chegar perto das pontas rola ate o fim, mais rapido quanto mais perto
+  const trilho = useRef<HTMLDivElement>(null);
+  const velocidade = useRef(0);
+  const moverTrilho = (e: React.MouseEvent) => {
+    const r = trilho.current!.getBoundingClientRect();
+    const zona = 90;
+    const x = e.clientX - r.left;
+    velocidade.current = x < zona ? -((zona - x) / zona) : x > r.width - zona ? (x - (r.width - zona)) / zona : 0;
+  };
+  useEffect(() => {
+    let q = 0;
+    const passo = () => {
+      const t = trilho.current;
+      if (t && velocidade.current) t.scrollLeft += velocidade.current * Math.abs(velocidade.current) * 14;
+      q = requestAnimationFrame(passo);
+    };
+    q = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(q);
+  }, []);
+
   const restaurar = () => chamar("close_notch").catch(() => {});
   const abrirApp = async (id: string) => {
     await emitTo("main", "notch-abrir", id).catch(() => {});
     restaurar();
   };
   const qtd = Object.values(ativos).filter(Boolean).length;
+  // pilula: Central, o nome de quem entrou e os programas ativos, trocando em loop
+  const nomesDaPilula = ["Central", perfil?.nome.split(" ")[0] ?? "", ...apps.filter((p) => ativos[p.id]).map((p) => p.name)];
   const relogio = hora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const aberto = estado === "aberto";
   const encaixe = ancora.v === "t" && ancora.h === "c";
@@ -266,11 +290,7 @@ export function Notch() {
         )}
             <motion.div className="nt-compacto" aria-hidden={aberto} initial={false} animate={aberto ? { opacity: 0, transition: { duration: 0.08 } } : { opacity: 1, transition: { duration: 0.18, delay: 0.1 } }}>
               <span className={`nt-led${qtd ? " on" : ""}`} />
-              <b>Central</b>
-              <span className="nt-sep" />
-              <span className="tnum">{qtd} ativos</span>
-              <span className="nt-sep" />
-              <span className="tnum">{relogio}</span>
+              <TextoRolando className="nt-rolando" textos={nomesDaPilula} intervalo={3000} />
             </motion.div>
             <motion.div
               className="nt-aberto"
@@ -288,27 +308,24 @@ export function Notch() {
                   </small>
                 </div>
                 <span className="grow" />
-                <button className="nt-btn" onClick={restaurar}>
-                  Abrir a Central
+                <button className="nt-gear" onClick={restaurar} aria-label="Abrir a Central" title="Abrir a Central">
+                  <EngrenagemMetalica className={qtd ? "gira-devagar" : ""} />
                 </button>
               </header>
-              <div className="nt-apps" role="list">
-                {apps.slice(0, 12).map((p, i) => (
+              <div className="nt-trilho" ref={trilho} onMouseMove={moverTrilho} onMouseLeave={() => (velocidade.current = 0)} role="list">
+                {apps.map((p, i) => (
                   <motion.button
                     key={p.id}
                     role="listitem"
-                    className="nt-app"
-                    style={{ ["--h" as string]: p.hue }}
+                    className={`nt-app${ativos[p.id] ? " live" : ""}`}
                     onClick={() => abrirApp(p.id)}
                     initial={false}
                     animate={aberto ? { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1], delay: 0.1 + i * 0.02 } } : { opacity: 0, y: 6, transition: { duration: 0.08 } }}
                     title={p.name}
                   >
-                    <span className="nt-app-ic">
-                      <IconeDoApp glyph={p.glyph} size={22} stroke={1.5} />
-                      {ativos[p.id] && <i className="nt-app-on" />}
-                    </span>
+                    <IconeDoApp glyph={p.glyph} size={26} stroke={1.25} />
                     <small>{p.name}</small>
+                    {ativos[p.id] && <i className="nt-app-on" />}
                   </motion.button>
                 ))}
                 {apps.length === 0 && <p className="nt-vazio">Nenhum app instalado ainda.</p>}

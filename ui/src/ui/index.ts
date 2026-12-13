@@ -16,6 +16,7 @@ export { Menu } from "./Menu";
 export { MenuRapido } from "./MenuRapido";
 export { ListaAnimada, MASCARA_FADE } from "./ListaAnimada";
 export { NomeSurgindo } from "./NomeSurgindo";
+export { TextoRolando } from "./TextoRolando";
 export { Terminal } from "./Terminal";
 export { Icone, IconeDoApp, LogoEngrenagem } from "./Icones";
 
