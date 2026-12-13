@@ -9,6 +9,7 @@ import "./styles/melhorias.css";
 import "./styles/padrao.css";
 import "./styles/tokens.css"; // design system v2: por ultimo, redefine os tokens
 import "./styles/bibliotecas.css"; // sonner, Radix, cmdk e number-flow com os tokens
+import "./styles/perfil.css"; // perfil, primeiro login e cartao
 import App from "./App";
 import { TemaVisualProvider } from "./lib/temaVisual";
 import { aplicarTemaSalvo } from "./lib/tema";

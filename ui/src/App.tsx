@@ -15,6 +15,10 @@ import { Instalar } from "./folhas/Instalar";
 import { InstalarPacotes } from "./folhas/InstalarPacotes";
 import { Limpar } from "./folhas/Limpar";
 import { Sobre } from "./folhas/Sobre";
+import { Perfil } from "./folhas/Perfil";
+import { usePerfil } from "./lib/perfil";
+import { Avatar } from "./perfil/Avatar";
+import { PrimeiroLogin } from "./perfil/PrimeiroLogin";
 import { JanelaEmbutida } from "./detalhe/JanelaEmbutida";
 import { Trilho } from "./detalhe/Trilho";
 import { BoasVindas, jaViuBoasVindas } from "./inicio/BoasVindas";
@@ -58,6 +62,7 @@ const CrachaDaCentral = lazy(() => import("./efeitos/cracha/CrachaDaCentral").th
 
 type FolhaAberta =
   | { kind: "sobre" }
+  | { kind: "perfil" }
   | { kind: "adicionar" }
   | { kind: "instalar" }
   | { kind: "export" }
@@ -79,6 +84,7 @@ const ALVOS_DO_CURSOR = ALVOS_PADRAO;
 
 const TITULO_FOLHA: Record<FolhaAberta["kind"], string> = {
   sobre: "Sobre a Central",
+  perfil: "Seu perfil",
   adicionar: "Adicionar",
   instalar: "Instalar",
   export: "Exportar para compartilhar",
@@ -108,6 +114,7 @@ export default function App() {
   const [folha, setFolha] = useState<FolhaAberta | null>(null);
   const [filtro, setFiltro] = useState("todos");
   const [pulouBoasVindas, setPulouBoasVindas] = useState(false);
+  const perfil = usePerfil();
   const [soltando, setSoltando] = useState(false);
   const [raiz, setRaiz] = useState("");
   const [telaCheia, setTelaCheia] = useState(false);
@@ -463,6 +470,8 @@ export default function App() {
         );
       case "sobre":
         return <Sobre projects={lista} onClose={fecharFolha} />;
+      case "perfil":
+        return <Perfil apps={lista.length} onClose={fecharFolha} avisar={avisar} />;
     }
   }
 
@@ -485,7 +494,9 @@ export default function App() {
         <Dica />
         <AnimatePresence>{splash && <Splash key="splash" />}</AnimatePresence>
 
-        {projetos && projetos.length === 0 && !pulouBoasVindas && !jaViuBoasVindas() && (
+        <AnimatePresence>{!splash && !perfil && <PrimeiroLogin key="oobe" apps={projetos?.length ?? 0} onFim={() => {}} />}</AnimatePresence>
+
+        {perfil && projetos && projetos.length === 0 && !pulouBoasVindas && !jaViuBoasVindas() && (
           <BoasVindas onClose={() => setPulouBoasVindas(true)} onInstall={instalarPacote} />
         )}
 
@@ -496,6 +507,12 @@ export default function App() {
             </button>
             <small>{projetos ? `${projetos.length} apps` : "Carregando…"}</small>
           </div>
+          {perfil && (
+            <button className="hd-perfil" aria-label="Seu perfil" data-tip={`@${perfil.usuario}`} onClick={() => setFolha({ kind: "perfil" })}>
+              <Avatar nome={perfil.nome} foto={perfil.foto} cor={perfil.cor} moldura={perfil.moldura} presenca={perfil.presenca} tamanho={32} />
+              <span className="hd-perfil-nome">{perfil.nome.split(" ")[0]}</span>
+            </button>
+          )}
           <BotaoTema />
           <Botao
             variant="primary"
@@ -750,6 +767,7 @@ export default function App() {
               { id: "tema", rotulo: tema === "light" ? "Mudar para o modo escuro" : "Mudar para o modo claro", acao: alternarTema },
               { id: "tela", rotulo: "Tela cheia", atalho: "F11", acao: () => void alternarTelaCheia() },
               { id: "sobre", rotulo: "Sobre a Central", acao: () => setFolha({ kind: "sobre" }) },
+              { id: "perfil", rotulo: "Editar perfil", acao: () => setFolha({ kind: "perfil" }) },
             ]}
           />
         )}
