@@ -95,7 +95,7 @@ const send = o => {
 };
 // vibracao com padrao por acao (15): toque, direito, segurar, aviso
 const VIBRA = { toque: 8, direito: [8, 40, 8], longo: 25, aviso: [20, 60, 20], ok: [10, 30, 30] };
-const buzz = (tipo = 'toque') => { if (!S.vibra) return; try { navigator.vibrate && navigator.vibrate(VIBRA[tipo] || 8); } catch {} };
+const buzz = (tipo = 'toque') => { if (!S.vibra || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return; try { navigator.vibrate && navigator.vibrate(VIBRA[tipo] || 8); } catch {} };
 
 let toastT;
 function toast(t, ms = 1800) {

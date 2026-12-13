@@ -1,4 +1,4 @@
-// Buscador de Vagas — servidor (1.5.0). node server.js [--open]   (porta 47845 ou PORT)
+// Buscador de Vagas — servidor (1.5.1). node server.js [--open]   (porta 47845 ou PORT)
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

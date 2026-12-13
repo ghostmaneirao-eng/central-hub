@@ -120,7 +120,7 @@ export function LinhaDoVideo({ thumb, cor, kind, estado, pct, titulo, linha, err
       <div className={`vrow ${emAndamento && estado === "novo" ? "baixando" : estado}${recente ? " recente" : ""}${arvore ? " com-arvore" : ""}`} style={{ "--pc": cor } as CSSProperties}>
         {thumb && <span className="vr-back" style={{ backgroundImage: `url("${thumb}")` }} aria-hidden="true" />}
         <div className={`vr-thumb${lendo ? " sk" : ""}`} style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined}>
-          {!thumb && !lendo && (
+          {!thumb && !lendo && estado !== "pronto" && !emAndamento && (
             <span className="ph">
               <Desenho name={DESENHO_DO_TIPO[kind ?? "video"] ?? "monitor"} size={24} />
             </span>

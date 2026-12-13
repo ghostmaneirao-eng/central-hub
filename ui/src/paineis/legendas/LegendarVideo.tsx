@@ -379,7 +379,7 @@ export function LegendarVideo({ jobId, nome, efeitos, onVoltar, onRefeito }: Pro
             pular={pular}
             ativa={ativa}
             onChange={(ws) => ed.corrigir(ws)}
-            onSoltar={() => ed.corrigir(ed.palavras, true)}
+            onSoltar={ed.confirmar}
           />
         )}
       </div>

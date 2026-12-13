@@ -89,11 +89,12 @@ export function tempoDeJogo(textoLocalconfig) {
 }
 
 /** Biblioteca vista pelos arquivos locais: so o que o appinfo diz que e jogo. */
-export function montarBibliotecaLocal({ ids, appinfo, tempos }) {
+export function montarBibliotecaLocal({ ids, appinfo, tempos, conhecidos = new Map() }) {
   const todos = new Set([...ids, ...tempos.keys()]);
   const jogos = [];
   for (const appid of todos) {
-    const info = appinfo.get(appid);
+    // a Steam poda o appinfo.vdf: jogo que ja foi lido antes (ou que a loja descreveu) nao some por isso
+    const info = appinfo.get(appid) || conhecidos.get(appid);
     if (!info || info.tipo !== 'game') continue;
     const t = tempos.get(appid) || { minutos: 0, ultimo: 0 };
     jogos.push({ appid, nome: info.nome, minutos: t.minutos, ultimo: t.ultimo, icone: null });
@@ -101,11 +102,37 @@ export function montarBibliotecaLocal({ ids, appinfo, tempos }) {
   return jogos;
 }
 
-export async function bibliotecaLocal({ pasta, steamid }) {
+/**
+ * Nome e tipo pela loja (appdetails, publica e sem chave), so para os ids que o appinfo.vdf nao tem.
+ * Um por vez e no maximo `limite`: a loja limita pedidos. Falha de um id so deixa ele de fora.
+ */
+export async function descreverPelaLoja(ids, { fetchImpl = fetch, limite = 40 } = {}) {
+  const saida = new Map();
+  for (const appid of ids.slice(0, limite)) {
+    try {
+      const r = await fetchImpl(`https://store.steampowered.com/api/appdetails?appids=${appid}&filters=basic&l=brazilian`, { signal: AbortSignal.timeout(8000) });
+      if (r.status === 429) break;
+      const d = r.ok ? (await r.json())?.[appid] : null;
+      if (d?.success && d.data?.name) saida.set(appid, { nome: d.data.name, tipo: String(d.data.type || '').toLowerCase() });
+    } catch {
+      // sem internet ou id removido da loja: segue
+    }
+  }
+  return saida;
+}
+
+/** `conhecidos`: Map appid -> {nome, tipo} de leituras anteriores (guardado em dados/). Devolve tambem os novos. */
+export async function bibliotecaLocal({ pasta, steamid, conhecidos = new Map(), fetchImpl = fetch }) {
   if (!pasta) throw new ErroSteam('Não achei a Steam instalada neste PC para vasculhar a biblioteca.', 404);
   const ler = (...p) => fs.promises.readFile(path.join(pasta, ...p));
   const ids = (await fs.promises.readdir(path.join(pasta, 'appcache', 'librarycache')).catch(() => [])).map(Number).filter((n) => n > 0);
   const appinfo = lerAppinfo(await ler('appcache', 'appinfo.vdf'));
   const tempos = tempoDeJogo(await ler('userdata', contaDe(steamid), 'config', 'localconfig.vdf').then(String).catch(() => ''));
-  return montarBibliotecaLocal({ ids, appinfo, tempos });
+  const faltam = [...new Set([...ids, ...tempos.keys()])].filter((a) => !appinfo.has(a) && !conhecidos.has(a));
+  const daLoja = faltam.length ? await descreverPelaLoja(faltam, { fetchImpl }) : new Map();
+  const todosConhecidos = new Map([...conhecidos, ...daLoja]);
+  const jogos = montarBibliotecaLocal({ ids, appinfo, tempos, conhecidos: todosConhecidos });
+  // memoria para a proxima poda: tudo que o appinfo descreve hoje como jogo, mais o que veio da loja
+  for (const j of jogos) if (!todosConhecidos.has(j.appid)) todosConhecidos.set(j.appid, { nome: j.nome, tipo: 'game' });
+  return Object.assign(jogos, { conhecidos: todosConhecidos });
 }

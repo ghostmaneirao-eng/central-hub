@@ -71,21 +71,21 @@ export const APRESENTACOES: Record<string, Apresentacao> = {
     dicas: ["Ele não compra nada: só mostra os links.", "Os testes são leves e não forçam o PC."],
   },
   baixador: {
-    resumo: "Uma janelinha no canto da tela que transforma qualquer link de vídeo copiado em um arquivo baixado, na maior qualidade.",
+    resumo: "Copie um link ou deixe o vídeo aberto no navegador: ele aparece aqui sozinho e baixa em um clique, na melhor qualidade.",
     paraQue: [
       "Guardar um vídeo do YouTube, um Reel, um TikTok ou um post do X.",
       "Tirar só o áudio de um vídeo em MP3.",
       "Baixar uma playlist ou um post com várias fotos de uma vez.",
     ],
     passos: [
-      "Clique em Abrir: a janela fica encostada no canto da tela.",
+      "Abra o Baixar Mídia: ele já vigia o que você copia e a aba aberta.",
       "Copie o link do vídeo (Ctrl+C) ou deixe a aba aberta no navegador.",
-      "Aparece um card com capa, título, duração e qualidade.",
-      "Clique em Baixar, ou em Só o áudio para MP3.",
-      "Quando terminar, use Abrir na pasta para achar o arquivo.",
+      "O vídeo aparece na lista com capa, título e duração.",
+      "Clique em Baixar (melhor qualidade) ou na seta para máxima resolução, só áudio ou GIF.",
+      "Quando terminar, use o botão da pasta para achar o arquivo.",
     ],
     recursos: [
-      { titulo: "Lê o que você copia", texto: "Copiou um link, aparece o card. Também aceita colar ou arrastar o link." },
+      { titulo: "Lê o que você copia", texto: "Copiou um link ou abriu o vídeo no navegador, ele aparece na lista sozinho." },
       { titulo: "Maior qualidade", texto: "Junta o melhor vídeo com o melhor áudio usando yt-dlp e FFmpeg." },
       { titulo: "Fila paralela", texto: "Vários downloads ao mesmo tempo, com anel de progresso em cada card." },
       { titulo: "Plano B", texto: "Se o site bloqueia a leitura normal, tenta outros caminhos para ainda mostrar o card." },

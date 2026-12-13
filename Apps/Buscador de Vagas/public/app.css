@@ -297,3 +297,12 @@ kbd { font: 600 11px var(--fonte-central); padding: 1px 6px; border-radius: 5px;
   .impressao a { color: #111; }
   .impressao hr { display: none; }
 }
+
+/* celular: o dock cabe numa linha (estado vira so o ponto, botoes 36) */
+@media (max-width: 480px) {
+  .dest { padding: 0 var(--s3); }
+  .dest span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* some da vista, o leitor de tela ainda le */
+  .dock-acoes { gap: var(--s1); }
+  .dock-btn { width: 36px; height: 36px; }
+  .ordem select { padding: 0 var(--s2); }
+}

@@ -78,6 +78,15 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
   }
 
   const biblioteca = () => armazem.ler('biblioteca.json', { jogos: [], atualizado: null, familia: null });
+  // nomes de jogos ja vistos: a Steam poda o appinfo.vdf e o jogo sumiria da roleta (comecam pela biblioteca salva)
+  function conhecidos() {
+    const salvo = armazem.ler('conhecidos.json', null);
+    if (salvo) return new Map(Object.entries(salvo).map(([k, v]) => [Number(k), v]));
+    return new Map(biblioteca().jogos.map((j) => [j.appid, { nome: j.nome, tipo: 'game' }]));
+  }
+  function guardarConhecidos(mapa) {
+    if (mapa?.size) armazem.gravar('conhecidos.json', Object.fromEntries(mapa));
+  }
   // limpa ao ler: um roleta.json antigo (ou editado a mao) nao quebra a pagina
   const roleta = () => ({ filtro: limparFiltro(armazem.ler('roleta.json', {}).filtro || {}) });
   function estado() {
@@ -109,7 +118,8 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
     }
     if (!meus) {
       fonte = 'bot';
-      meus = await bot.bibliotecaLocal({ pasta: pc.pasta, steamid: base.steamid });
+      meus = await bot.bibliotecaLocal({ pasta: pc.pasta, steamid: base.steamid, conhecidos: conhecidos(), fetchImpl });
+      guardarConhecidos(meus.conhecidos);
     }
     let familia = { grupo: null, jogos: [], erro: null };
     const c = cfg();
@@ -128,7 +138,8 @@ export function createApp({ root, port, armazem, local = async () => ({ conta: n
     let incerta = false;
     let soLocais = 0;
     if (fonte === 'api') {
-      const locais = familia.grupo ? [] : await bot.bibliotecaLocal({ pasta: pc.pasta, steamid: base.steamid }).catch(() => []);
+      const locais = familia.grupo ? [] : await bot.bibliotecaLocal({ pasta: pc.pasta, steamid: base.steamid, conhecidos: conhecidos(), fetchImpl }).catch(() => []);
+      guardarConhecidos(locais.conhecidos);
       jogos = juntar(meus, familia.jogos, new Set(), base.steamid, locais);
       const meusIds = new Set(meus.map((j) => j.appid));
       soLocais = locais.filter((j) => !meusIds.has(j.appid)).length;

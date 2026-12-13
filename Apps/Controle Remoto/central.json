@@ -45,7 +45,7 @@
     "Aparelhos pareados (config.json)"
   ],
   "pacote": {
-    "versao": "1.6.0",
+    "versao": "1.6.1",
     "atalho": "servidor.cmd --open",
     "requer": [
       "node>=20"

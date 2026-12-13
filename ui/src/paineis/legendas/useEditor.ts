@@ -171,8 +171,10 @@ export function useEdicao(jobId: string, job: Job | null, inicial: Inicial | nul
 
   // correcao: regera 350 ms depois da ultima tecla (ou na hora, com agora=true)
   const esperaT = useRef(0);
+  const ultimas = useRef<PalavraEditavel[] | null>(null); // a lista mais nova, antes do re-render
   const corrigir = useCallback(
     (ws: PalavraEditavel[], agora = false) => {
+      ultimas.current = ws;
       setPalavras(ws);
       clearTimeout(esperaT.current);
       const ir = () => {
@@ -184,6 +186,12 @@ export function useEdicao(jobId: string, job: Job | null, inicial: Inicial | nul
     },
     [regerar],
   );
+  /** Soltou um arrasto ou terminou um ajuste: regera ja com a lista mais nova (nao a do ultimo render). */
+  const confirmar = useCallback(() => {
+    clearTimeout(esperaT.current);
+    const s = estado.current;
+    regerar(ultimas.current ?? s.palavras, s.efeito, s.usarCores ? s.cores : null);
+  }, [regerar]);
   const trocarEfeito = (novo: string) => {
     setEfeito(novo);
     regerar(palavras, novo, usarCores ? cores : null);
@@ -224,7 +232,7 @@ export function useEdicao(jobId: string, job: Job | null, inicial: Inicial | nul
     [enviar, ensinar],
   );
 
-  return { palavras, efeito, cores, usarCores, legendas, trocando, erro, setErro, corrigir, trocarEfeito, alternarCores, escolherDestaque, ensinar };
+  return { palavras, efeito, cores, usarCores, legendas, trocando, erro, setErro, corrigir, confirmar, trocarEfeito, alternarCores, escolherDestaque, ensinar };
 }
 
 /** Desenha a legenda no tempo do video (ou num relogio proprio quando o video nao carrega) e acompanha

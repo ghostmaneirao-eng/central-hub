@@ -143,3 +143,6 @@
 .leg-topo .btn-label { display: inline-flex; align-items: center; gap: 4px; }
 .leg-efeito .leg-fav { background: none; border: 0; padding: 0; width: 24px; height: 24px; min-height: 0; }
 .leg-efeito.on .leg-fav { background: none; }
+
+/* auditoria 2026-12-12: o video fica a vista enquanto a coluna da esquerda rola */
+.leg-centro { position: sticky; top: var(--esp-4); align-self: flex-start; }
