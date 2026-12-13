@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { createApp, ehLocal, ipReal } from './lib/app.js';
+import { createApp, definirNuvem, ehLocal, ipReal } from './lib/app.js';
 import { createAmigos } from './lib/amigos.js';
 import { abrirJanela } from './lib/browser.js';
 import { registrar as registrarLink } from './lib/protocolo.js';
@@ -48,7 +48,7 @@ const native = createNative({ log });
 const winlist = createWinList({ root, log });
 const winaudio = createWinAudio({ root, log });
 const hotkeys = createHotkeys({ root, log });
-const amigos = createAmigos({ root, log, abrir: (u) => abrirJanela(u, { root, log, pasta: '.janela-assistir', tamanho: '1280,760' }) });
+const amigos = createAmigos({ root, log, aoMudarNuvem: definirNuvem, abrir: (u) => abrirJanela(u, { root, log, pasta: '.janela-assistir', tamanho: '1280,760' }) });
 
 let encerrando = false;
 function encerrar(motivo) {

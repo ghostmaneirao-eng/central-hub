@@ -27,7 +27,15 @@ const el = (tag, props = {}, ...filhos) => {
   return n;
 };
 const botao = (texto, classe, fn) => el('button', { className: 'botao ' + (classe || ''), textContent: texto, type: 'button', onclick: fn });
-const avatar = (p, grande) => el('span', { className: 'avatar' + (grande ? ' grande' : ''), textContent: (p.nome || '?').trim()[0]?.toUpperCase() || '?', style: `--h:${p.cor ?? 215}` });
+/** Endereco da foto/banner no ponto de encontro (?v= muda quando a pessoa troca, e o cache acompanha). */
+const imagem = (p, tipo) => (p[tipo] && st.dados?.nuvem ? `${st.dados.nuvem}/img/${p.id}/${tipo}?v=${p[tipo]}` : '');
+const avatar = (p, grande) => {
+  const a = el('span', { className: 'avatar' + (grande ? ' grande' : ''), style: `--h:${p.cor ?? 215}` });
+  const src = imagem(p, 'avatar');
+  if (src) a.append(el('img', { src, alt: '', loading: 'lazy' }));
+  else a.textContent = (p.nome || '?').trim()[0]?.toUpperCase() || '?';
+  return a;
+};
 const formatarCodigo = (c) => `${c.slice(0, 4)}-${c.slice(4)}`;
 const tempo = (desde) => {
   const m = Math.max(0, Math.round((Date.now() - desde) / 60000));
@@ -113,9 +121,104 @@ function telaCriar(erro) {
   );
 }
 
+const LIMITE = { avatar: 1_000_000, banner: 3_000_000 };
+const TAMANHO = { avatar: [256, 256], banner: [1200, 400] };
+
+/** Foto e banner: imagem parada vira WebP recortado no tamanho certo; GIF vai como esta (para continuar animado). */
+async function prepararImagem(arquivo, tipo) {
+  if (!/^image\/(png|jpe?g|gif|webp)$/.test(arquivo.type)) throw new Error('Use PNG, JPG, GIF ou WebP.');
+  let blob = arquivo;
+  if (arquivo.type !== 'image/gif') {
+    const bmp = await createImageBitmap(arquivo);
+    const [w, h] = TAMANHO[tipo];
+    const k = Math.max(w / bmp.width, h / bmp.height);
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    c.getContext('2d').drawImage(bmp, (w - bmp.width * k) / 2, (h - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+    blob = await new Promise((ok) => c.toBlob(ok, 'image/webp', 0.88));
+  }
+  if (blob.size > LIMITE[tipo]) throw new Error(`Grande demais: o máximo é ${LIMITE[tipo] / 1_000_000} MB${arquivo.type === 'image/gif' ? ' (GIF não é reduzido, para não perder a animação)' : ''}.`);
+  const b64 = await new Promise((ok, erro) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1]);
+    r.onerror = erro;
+    r.readAsDataURL(blob);
+  });
+  return { b64, url: URL.createObjectURL(blob) };
+}
+
+function escolherImagem(tipo, aoTrocar) {
+  const inp = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp' });
+  inp.onchange = async () => {
+    const f = inp.files[0];
+    if (!f) return;
+    try {
+      const { b64, url } = await prepararImagem(f, tipo);
+      aoTrocar(url); // mostra na hora, antes de subir
+      ctx.toast(tipo === 'avatar' ? 'Enviando a foto…' : 'Enviando o banner…');
+      await agir({ acao: 'imagem', tipo, dados: b64 }, tipo === 'avatar' ? 'Foto atualizada' : 'Banner atualizado');
+    } catch (e) {
+      ctx.toast(e.message);
+    }
+  };
+  inp.click();
+}
+
+/** Arquivo solto em cima da foto ou do banner tambem troca. */
+function soltavel(alvo, tipo, aoTrocar) {
+  alvo.ondragover = (e) => (e.preventDefault(), alvo.classList.add('soltando'));
+  alvo.ondragleave = () => alvo.classList.remove('soltando');
+  alvo.ondrop = async (e) => {
+    e.preventDefault();
+    alvo.classList.remove('soltando');
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    try {
+      const { b64, url } = await prepararImagem(f, tipo);
+      aoTrocar(url);
+      await agir({ acao: 'imagem', tipo, dados: b64 }, tipo === 'avatar' ? 'Foto atualizada' : 'Banner atualizado');
+    } catch (err) {
+      ctx.toast(err.message);
+    }
+  };
+}
+
+function anelCodigo(ate) {
+  const s = el('span', { className: 'anel-codigo', title: 'O código muda sozinho' });
+  s.innerHTML = '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><circle class="arco" cx="10" cy="10" r="8"/></svg><small></small>';
+  const tick = () => {
+    if (!s.isConnected && s.dataset.ok) return clearInterval(t);
+    s.dataset.ok = '1';
+    const r = Math.max(0, ate - Date.now());
+    s.querySelector('.arco').style.strokeDashoffset = String(50.27 * (1 - r / 600_000));
+    s.querySelector('small').textContent = r > 60_000 ? `muda em ${Math.ceil(r / 60_000)} min` : `muda em ${Math.ceil(r / 1000)} s`;
+    s.classList.toggle('quase', r < 60_000);
+    if (r <= 0) {
+      clearInterval(t);
+      atualizar();
+    }
+  };
+  const t = setInterval(tick, 1000);
+  tick();
+  return s;
+}
+
 function cartaoEu(d) {
   const eu = d.perfil;
-  const nome = el('h2', { textContent: eu.nome });
+  const banner = el('div', { className: 'banner', style: `--h:${eu.cor}`, title: 'Trocar banner (imagem ou GIF)' });
+  if (eu.banner) banner.append(el('img', { src: imagem(eu, 'banner'), alt: '' }));
+  const trocarBanner = (url) => banner.replaceChildren(el('img', { src: url, alt: '' }));
+  banner.onclick = () => escolherImagem('banner', trocarBanner);
+  soltavel(banner, 'banner', trocarBanner);
+  banner.append(el('span', { className: 'banner-dica', textContent: eu.banner ? 'Trocar banner' : 'Adicionar banner · imagem ou GIF' }));
+
+  const foto = avatar(eu, true);
+  foto.classList.add('editavel');
+  foto.title = 'Trocar foto (imagem ou GIF)';
+  const trocarFoto = (url) => foto.replaceChildren(el('img', { src: url, alt: '' }));
+  foto.onclick = () => escolherImagem('avatar', trocarFoto);
+  soltavel(foto, 'avatar', trocarFoto);
+
+  const nome = el('h2', { textContent: eu.nome, title: 'Clique duas vezes para renomear' });
   const editar = () => {
     const campo = el('input', { className: 'campo', value: eu.nome, maxLength: 32 });
     const salvar = () => agir({ acao: 'editar', nome: campo.value }, 'Nome atualizado');
@@ -125,6 +228,16 @@ function cartaoEu(d) {
     campo.select();
   };
   nome.ondblclick = editar;
+  const recado = el('input', { className: 'recado', value: eu.recado || '', placeholder: 'Um recado para os amigos (ex.: jogando à noite)', maxLength: 80 });
+  recado.onchange = () => agir({ acao: 'editar', recado: recado.value }, 'Recado salvo');
+  recado.onkeydown = (e) => e.key === 'Enter' && recado.blur();
+
+  const menuImg = el('div', { className: 'linha eu-img' },
+    botao('Trocar foto', 'fantasma mini', () => escolherImagem('avatar', trocarFoto)),
+    eu.avatar ? botao('Tirar foto', 'fantasma mini', () => agir({ acao: 'imagem', tipo: 'avatar', apagar: true }, 'Foto removida')) : null,
+    eu.banner ? botao('Tirar banner', 'fantasma mini', () => agir({ acao: 'imagem', tipo: 'banner', apagar: true }, 'Banner removido')) : null,
+    botao('Renomear', 'fantasma mini', editar),
+  );
   const opcoes = el('div', { className: 'amigos-opcoes' },
     interruptor('Avisar quando um amigo entrar ao vivo', pref.avisar, (v) => {
       pref.avisar = v;
@@ -133,16 +246,20 @@ function cartaoEu(d) {
     interruptor('Abrir a tela sozinho quando um amigo entrar', pref.abrirSozinho, (v) => (pref.abrirSozinho = v)),
   );
   return el('div', { className: 'cartao eu' },
+    banner,
     el('div', { className: 'eu-topo' },
-      avatar(eu, true),
+      foto,
       el('div', { className: 'eu-nome' }, nome, el('small', { className: 'mut', textContent: d.aoVivo ? 'Você está ao vivo · seus amigos foram avisados' : 'Seus amigos veem quando você entra ao vivo' })),
-      botao('Renomear', 'fantasma mini', editar),
     ),
+    recado,
+    menuImg,
     el('div', { className: 'eu-codigo' },
       el('div', {}, el('small', { className: 'mut', textContent: 'Seu código de amigo' }), el('b', { className: 'mono', textContent: formatarCodigo(eu.codigo) })),
+      anelCodigo(eu.codigoAte || Date.now() + 600_000),
       el('span', { className: 'grow' }),
-      botao('Copiar convite', 'primario', () => copiar(d.convite, 'Convite copiado: mande para quem você quer adicionar')),
+      botao('Copiar convite', 'primario', () => copiar(d.convite, 'Convite copiado: vale até o código mudar')),
       botao('Copiar código', '', () => copiar(formatarCodigo(eu.codigo), 'Código copiado')),
+      botao('Novo código', 'fantasma mini', () => agir({ acao: 'novo-codigo' }, 'Código novo: o anterior parou de valer')),
     ),
     opcoes,
   );
@@ -177,7 +294,7 @@ function secaoAoVivo(vivos) {
   for (const a of vivos)
     grade.append(
       el('div', { className: 'vivo-cartao', style: `--h:${a.cor}` },
-        el('div', { className: 'vivo-fundo' }),
+        el('div', { className: 'vivo-fundo' }, a.banner ? el('img', { src: imagem(a, 'banner'), alt: '' }) : null),
         el('div', { className: 'vivo-topo' }, avatar(a), el('span', { className: 'selo vivo', innerHTML: '<i></i><span>Ao vivo</span>' })),
         el('b', { textContent: a.nome }),
         el('small', { className: 'mut', textContent: `começou ${tempo(a.aoVivo.desde)}` }),
@@ -208,13 +325,13 @@ function cartaoLista(d) {
   if (!vazio)
     atualizarLista(ul, itens, {
       chave: (i) => i.tipo + i.p.id,
-      assinatura: (i) => `${i.p.nome}|${i.p.cor}|${!!i.p.aoVivo}`,
+      assinatura: (i) => `${i.p.nome}|${i.p.cor}|${!!i.p.aoVivo}|${i.p.avatar}|${i.p.recado}`,
       criar: (i) =>
         i.tipo === 'pedido'
           ? linhaPessoa(i.p, [botao('Aceitar', 'primario mini', () => agir({ acao: 'aceitar', id: i.p.id }, `Agora você e ${i.p.nome} são amigos`)), botao('Recusar', 'fantasma mini', () => agir({ acao: 'recusar', id: i.p.id }))], 'quer ser seu amigo')
           : i.tipo === 'enviado'
             ? linhaPessoa(i.p, [botao('Cancelar', 'fantasma mini', () => agir({ acao: 'remover', id: i.p.id }))], 'pedido enviado, esperando aceitar')
-            : linhaPessoa(i.p, [i.p.aoVivo ? botao('Assistir', 'primario mini', () => assistir(i.p)) : null, botao('Remover', 'fantasma mini perigo-texto', () => confirm(`Remover ${i.p.nome} dos amigos?`) && agir({ acao: 'remover', id: i.p.id }))].filter(Boolean), i.p.aoVivo ? 'ao vivo agora' : 'fora do ar'),
+            : linhaPessoa(i.p, [i.p.aoVivo ? botao('Assistir', 'primario mini', () => assistir(i.p)) : null, botao('Remover', 'fantasma mini perigo-texto', () => confirm(`Remover ${i.p.nome} dos amigos?`) && agir({ acao: 'remover', id: i.p.id }))].filter(Boolean), i.p.aoVivo ? 'ao vivo agora' : i.p.recado || 'fora do ar'),
     });
   return el('div', { className: 'cartao' }, el('header', {}, el('h2', { textContent: 'Amigos' }), el('span', { className: 'grow' }), el('small', { className: 'mut', textContent: d.amigos.length ? `${d.amigos.length}` : '' })), corpo);
 }

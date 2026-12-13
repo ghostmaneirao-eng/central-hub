@@ -23,24 +23,27 @@ export function lerConvite(texto) {
 /** Endereco da sala que os amigos recebem: https://... / CODIGO (o mesmo do "Copiar link"). */
 export const linkSalaValido = (l) => typeof l === 'string' && /^https:\/\/[\w.-]+(:\d+)?\/[A-Z0-9]{4,12}$/.test(l);
 
-export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetch, abrir = () => false }) {
+export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetch, abrir = () => false, aoMudarNuvem = () => {} }) {
   const arq = path.join(root, 'estado.json');
   const estado = () => ler(arq);
   const gravar = (patch) => {
     const novo = { ...estado(), ...patch };
     for (const k of Object.keys(patch)) if (patch[k] === undefined) delete novo[k];
     fs.writeFileSync(arq, JSON.stringify(novo, null, 2));
+    if ('nuvemUrl' in patch) aoMudarNuvem(novo.nuvemUrl || '');
   };
   const nuvem = () => String(estado().nuvemUrl || '').replace(/\/+$/, '');
+  aoMudarNuvem(nuvem());
   const token = () => estado().perfilToken || '';
 
   async function chamar(metodo, rota, corpo, base = nuvem(), tok = token()) {
     if (!base) throw Object.assign(new Error('O ponto de encontro dos amigos ainda não foi configurado.'), { status: 412 });
+    const bruto = corpo instanceof Uint8Array;
     const r = await fetchImpl(base + rota, {
       method: metodo,
-      headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) },
-      body: corpo ? JSON.stringify(corpo) : undefined,
-      signal: AbortSignal.timeout(10_000),
+      headers: { 'Content-Type': bruto ? 'application/octet-stream' : 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) },
+      body: bruto ? corpo : corpo ? JSON.stringify(corpo) : undefined,
+      signal: AbortSignal.timeout(bruto ? 30_000 : 10_000),
     });
     const dados = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(dados.error || `Erro ${r.status}`), { status: r.status });
@@ -87,10 +90,19 @@ export function createAmigos({ root, log = () => {}, fetchImpl = globalThis.fetc
         return { ok: true };
       }
       case 'editar': {
-        const d = await chamar('PATCH', '/eu', { nome: m.nome, cor: m.cor });
+        const d = await chamar('PATCH', '/eu', { nome: m.nome, cor: m.cor, recado: m.recado });
         gravar({ perfilCache: d.eu });
         return { ok: true };
       }
+      case 'imagem': {
+        // { tipo: 'avatar'|'banner', dados: base64 } ou { tipo, apagar: true }
+        if (m.tipo !== 'avatar' && m.tipo !== 'banner') throw Object.assign(new Error('Tipo de imagem inválido.'), { status: 400 });
+        if (m.apagar) await chamar('DELETE', '/eu/' + m.tipo);
+        else await chamar('PUT', '/eu/' + m.tipo, new Uint8Array(Buffer.from(String(m.dados || ''), 'base64')));
+        return { ok: true };
+      }
+      case 'novo-codigo':
+        return { ok: true, ...(await chamar('POST', '/eu/codigo')) };
       case 'adicionar': {
         const c = lerConvite(m.codigo);
         if (!c) throw Object.assign(new Error('Cole o código de 8 caracteres ou o link de convite.'), { status: 400 });

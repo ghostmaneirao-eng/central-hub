@@ -8,6 +8,35 @@
 const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const AO_VIVO_TTL = 180;
 const MAX_AMIGOS = 200;
+const CODIGO_MS = 10 * 60_000; // o codigo de amigo se renova sozinho a cada 10 min (o antigo para de valer)
+const IMG = { avatar: 1_000_000, banner: 3_000_000 }; // bytes maximos (GIF animado incluido)
+
+/** Tipo real da imagem pelos primeiros bytes (nao confia no Content-Type). */
+export function tipoImagem(b) {
+  const u = new Uint8Array(b.slice(0, 12));
+  if (u[0] === 0x89 && u[1] === 0x50 && u[2] === 0x4e && u[3] === 0x47) return 'image/png';
+  if (u[0] === 0xff && u[1] === 0xd8 && u[2] === 0xff) return 'image/jpeg';
+  if (u[0] === 0x47 && u[1] === 0x49 && u[2] === 0x46 && u[3] === 0x38) return 'image/gif';
+  if (u[0] === 0x52 && u[1] === 0x49 && u[2] === 0x46 && u[3] === 0x46 && u[8] === 0x57 && u[9] === 0x45 && u[10] === 0x42 && u[11] === 0x50) return 'image/webp';
+  return '';
+}
+
+async function novoCodigo(kv, p) {
+  if (p.codigo) await kv.delete('c:' + p.codigo);
+  let codigo;
+  do codigo = aleatorio(8);
+  while (await kv.get('c:' + codigo));
+  p.codigo = codigo;
+  p.codigoEm = Date.now();
+  await kv.put('c:' + codigo, p.id, { expirationTtl: Math.ceil((CODIGO_MS * 2) / 1000) });
+}
+/** Gira o codigo se passou do tempo. Devolve true se mudou (precisa salvar). */
+const codigoValido = (p, c) => !!p && p.codigo === c && Date.now() - (p.codigoEm || 0) < CODIGO_MS;
+async function garantirCodigo(kv, p) {
+  if (p.codigo && Date.now() - (p.codigoEm || 0) < CODIGO_MS) return false;
+  await novoCodigo(kv, p);
+  return true;
+}
 
 const json = (dados, status = 200) =>
   new Response(JSON.stringify(dados), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -49,14 +78,14 @@ function paginaConvite(p, origem, codigo) {
 .a{width:64px;height:64px;border-radius:999px;margin:0 auto;display:grid;place-items:center;font:700 28px system-ui;background:hsl(${p ? p.cor : 215} 70% 45%)}
 h1{font-size:20px;margin:0}a.b{display:block;padding:12px;border-radius:10px;background:#2f6feb;color:#fff;font-weight:600;text-decoration:none}
 code{font:600 16px ui-monospace,monospace;letter-spacing:.1em}p{margin:0;color:#9a9fab}</style>
-<div class="c">${p ? `<div class="a">${esc(p.nome[0].toUpperCase())}</div><h1>${nome} quer ser seu amigo no Transmitir Tela</h1>
+<div class="c">${p ? `<div class="a">${p.img?.avatar ? `<img src="${origem}/img/${p.id}/avatar?v=${p.img.avatar}" alt="" style="width:100%;height:100%;border-radius:999px;object-fit:cover">` : esc(p.nome[0].toUpperCase())}</div><h1>${nome} quer ser seu amigo no Transmitir Tela</h1>
 <a class="b" href="${abrir}">Abrir no Transmitir Tela</a><p>Ou, no programa, aba Amigos, cole este link ou o código <code>${codigo}</code>.</p>`
-    : '<h1>Convite não encontrado</h1><p>O perfil pode ter sido apagado.</p>'}</div>
+    : '<h1>Convite vencido</h1><p>O código de amigo muda sozinho a cada 10 minutos. Peça um convite novo.</p>'}</div>
 <script>${p ? `setTimeout(()=>{location.href=${JSON.stringify(abrir)}},300)` : ''}</script></html>`;
   return new Response(html, { status: p ? 200 : 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
-const publico = (p) => ({ id: p.id, nome: p.nome, codigo: p.codigo, cor: p.cor });
+const publico = (p) => ({ id: p.id, nome: p.nome, cor: p.cor, avatar: p.img?.avatar || 0, banner: p.img?.banner || 0, recado: p.recado || '' });
 
 export default {
   async fetch(req, env) {
@@ -65,11 +94,17 @@ export default {
     const r = url.pathname.replace(/\/+$/, '') || '/';
     try {
       if (req.method === 'GET' && r === '/') return json({ nome: 'Transmitir Tela · amigos', ok: true });
+      const img = /^\/img\/([a-z0-9]{16})\/(avatar|banner)$/.exec(r);
+      if (req.method === 'GET' && img) {
+        const { value, metadata } = await kv.getWithMetadata(`i:${img[1]}:${img[2]}`, 'arrayBuffer');
+        if (!value) return erro(404, 'Sem imagem.');
+        return new Response(value, { headers: { 'Content-Type': metadata?.tipo || 'application/octet-stream', 'Cache-Control': 'public, max-age=86400, immutable', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' } });
+      }
       const conv = /^\/amigo\/([A-Z0-9]{8})$/.exec(r);
       if (req.method === 'GET' && conv) {
         const id = await kv.get('c:' + conv[1]);
         const p = id && (await lerPerfil(kv, id));
-        return paginaConvite(p, url.origin, conv[1]);
+        return paginaConvite(codigoValido(p, conv[1]) ? p : null, url.origin, conv[1]);
       }
 
       if (req.method === 'POST' && r === '/perfil') {
@@ -78,19 +113,17 @@ export default {
         if (!n) return erro(400, 'Escolha um nome.');
         const id = aleatorio(16, 'abcdefghijklmnopqrstuvwxyz0123456789');
         const segredo = aleatorio(32, 'abcdefghijklmnopqrstuvwxyz0123456789');
-        let codigo;
-        do codigo = aleatorio(8);
-        while (await kv.get('c:' + codigo));
-        const p = { id, nome: n, cor: Number.isInteger(cor) ? cor % 360 : 215, codigo, segredo: await hash(segredo), amigos: [], pedidos: [], enviados: [], criado: Date.now() };
+        const p = { id, nome: n, cor: Number.isInteger(cor) ? cor % 360 : 215, segredo: await hash(segredo), amigos: [], pedidos: [], enviados: [], img: {}, criado: Date.now() };
+        await novoCodigo(kv, p);
         await salvar(kv, p);
-        await kv.put('c:' + codigo, id);
-        return json({ ...publico(p), token: `${id}.${segredo}` });
+        return json({ ...publico(p), codigo: p.codigo, token: `${id}.${segredo}` });
       }
 
       const eu = await autenticar(req, kv);
       if (!eu) return erro(401, 'Perfil não reconhecido.');
 
       if (req.method === 'GET' && r === '/eu') {
+        if (await garantirCodigo(kv, eu)) await salvar(kv, eu);
         const amigos = await Promise.all(eu.amigos.map(async (id) => {
           const a = await lerPerfil(kv, id);
           if (!a) return null;
@@ -99,17 +132,43 @@ export default {
         }));
         const pedidos = (await Promise.all(eu.pedidos.map((id) => lerPerfil(kv, id)))).filter(Boolean).map(publico);
         const enviados = (await Promise.all(eu.enviados.map((id) => lerPerfil(kv, id)))).filter(Boolean).map(publico);
-        return json({ eu: publico(eu), amigos: amigos.filter(Boolean), pedidos, enviados });
+        return json({ eu: { ...publico(eu), codigo: eu.codigo, codigoAte: (eu.codigoEm || 0) + CODIGO_MS }, amigos: amigos.filter(Boolean), pedidos, enviados });
       }
 
       if (req.method === 'PATCH' && r === '/eu') {
-        const { nome, cor } = await req.json().catch(() => ({}));
+        const { nome, cor, recado } = await req.json().catch(() => ({}));
         if (nome !== undefined) {
           const n = nomeLimpo(nome);
           if (!n) return erro(400, 'Escolha um nome.');
           eu.nome = n;
         }
         if (Number.isInteger(cor)) eu.cor = ((cor % 360) + 360) % 360;
+        if (recado !== undefined) eu.recado = nomeLimpo(recado).slice(0, 80);
+        await salvar(kv, eu);
+        return json({ eu: publico(eu) });
+      }
+
+      if (req.method === 'POST' && r === '/eu/codigo') {
+        await novoCodigo(kv, eu);
+        await salvar(kv, eu);
+        return json({ codigo: eu.codigo, codigoAte: eu.codigoEm + CODIGO_MS });
+      }
+
+      const im = /^\/eu\/(avatar|banner)$/.exec(r);
+      if (im && req.method === 'PUT') {
+        const dados = await req.arrayBuffer();
+        if (dados.byteLength > IMG[im[1]]) return erro(413, `Imagem grande demais (máximo ${IMG[im[1]] / 1_000_000} MB).`);
+        const tipo = tipoImagem(dados);
+        if (!tipo) return erro(415, 'Use PNG, JPG, GIF ou WebP.');
+        await kv.put(`i:${eu.id}:${im[1]}`, dados, { metadata: { tipo } });
+        eu.img = { ...(eu.img || {}), [im[1]]: Date.now() };
+        await salvar(kv, eu);
+        return json({ eu: publico(eu) });
+      }
+      if (im && req.method === 'DELETE') {
+        await kv.delete(`i:${eu.id}:${im[1]}`);
+        eu.img = { ...(eu.img || {}) };
+        delete eu.img[im[1]];
         await salvar(kv, eu);
         return json({ eu: publico(eu) });
       }
@@ -123,7 +182,7 @@ export default {
         if (eu.amigos.includes(id)) return erro(409, 'Vocês já são amigos.');
         if (eu.amigos.length >= MAX_AMIGOS) return erro(400, 'Limite de amigos atingido.');
         const outro = await lerPerfil(kv, id);
-        if (!outro) return erro(404, 'Nenhum perfil com esse código.');
+        if (!codigoValido(outro, c)) return erro(404, 'Esse código já venceu: ele muda a cada 10 minutos. Peça o código atual.');
         if (eu.pedidos.includes(id)) {
           // a outra pessoa ja tinha pedido: vira amizade direto
           eu.pedidos = eu.pedidos.filter((x) => x !== id);
@@ -179,7 +238,7 @@ export default {
           for (const k of ['pedidos', 'enviados', 'amigos']) o[k] = o[k].filter((x) => x !== eu.id);
           await salvar(kv, o);
         }
-        await Promise.all([kv.delete('p:' + eu.id), kv.delete('c:' + eu.codigo), kv.delete('v:' + eu.id)]);
+        await Promise.all([kv.delete('p:' + eu.id), kv.delete('c:' + eu.codigo), kv.delete('v:' + eu.id), kv.delete(`i:${eu.id}:avatar`), kv.delete(`i:${eu.id}:banner`)]);
         return json({ ok: true });
       }
 

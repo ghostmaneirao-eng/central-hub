@@ -44,6 +44,17 @@ const MIME = {
   '.wasm': 'application/wasm',
 };
 
+/** Fotos e banners dos amigos vem do ponto de encontro: so essa origem entra no img-src (lida do estado.json). */
+let nuvemOrigem = '';
+export function definirNuvem(url) {
+  try {
+    nuvemOrigem = url ? new URL(url).origin : '';
+  } catch {
+    nuvemOrigem = '';
+  }
+}
+const csp = () => CSP.replace("img-src 'self' data: blob:", `img-src 'self' data: blob:${nuvemOrigem ? ' ' + nuvemOrigem : ''}`);
+
 const CSP = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
@@ -57,7 +68,7 @@ const CSP = [
 ].join('; ');
 
 function cabecalhos(res, extra = {}) {
-  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('Content-Security-Policy', csp());
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'display-capture=(self), camera=(), microphone=(), geolocation=()');
@@ -276,7 +287,7 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
         if (p === '/api/admin/amigos') {
           if (!amigos) return json(res, 503, { error: 'indisponível' });
           try {
-            return json(res, 200, await amigos.acao(await lerCorpo(req)));
+            return json(res, 200, await amigos.acao(await lerCorpo(req, 4_500_000))); // imagem/GIF ate ~3 MB em base64
           } catch (e) {
             return json(res, e.status && e.status < 600 ? e.status : 502, { error: e.message });
           }
