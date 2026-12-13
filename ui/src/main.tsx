@@ -9,7 +9,8 @@ import "./styles/melhorias.css";
 import "./styles/padrao.css";
 import "./styles/tokens.css"; // design system v2: por ultimo, redefine os tokens
 import "./styles/bibliotecas.css"; // sonner, Radix, cmdk e number-flow com os tokens
-import "./styles/perfil.css"; // perfil, primeiro login e cartao
+import "./styles/perfil.css";
+import "./styles/janela.css"; // perfil, primeiro login e cartao
 import App from "./App";
 import { TemaVisualProvider } from "./lib/temaVisual";
 import { aplicarTemaSalvo } from "./lib/tema";
@@ -19,6 +20,11 @@ import { JanelaDePainel } from "./paineis/JanelaDePainel";
 
 /** A mesma interface serve as janelas da Central; o rotulo da janela escolhe o que mostrar. */
 function rotuloDaJanela() {
+  // so no desenvolvimento: ?janela=notch mostra outra janela no navegador
+  if (import.meta.env.DEV) {
+    const j = new URLSearchParams(location.search).get("janela");
+    if (j) return j;
+  }
   try {
     return getCurrentWindow().label;
   } catch {
@@ -40,6 +46,13 @@ async function iniciar() {
     createRoot(document.getElementById("root")!).render(<EsqueletoApp nome={b.get("nome") || "Transmitir Tela"} glyph={b.get("glyph") || "🖥️"} hue={Number(b.get("hue") || 215)} />);
     return;
   }
+  if (rotulo === "notch") {
+    const { Notch } = await import("./notch/Notch");
+    createRoot(document.getElementById("root")!).render(<Notch />);
+    return;
+  }
+  // janela principal sem a barra do Windows: cantos arredondados desenhados pela interface
+  if (rotulo === "main" && "__TAURI_INTERNALS__" in window) document.documentElement.classList.add("janela-arredondada");
   const raiz = rotulo === "desinstalador" ? <Desinstalador /> : rotulo === "instalador" ? <Instalador /> : rotulo.startsWith("panel-") ? <JanelaDePainel id={rotulo.slice(6)} /> : (
       <TemaVisualProvider>
         <App />

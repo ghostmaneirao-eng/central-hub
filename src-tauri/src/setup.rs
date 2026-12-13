@@ -65,6 +65,11 @@ pub fn criar_janela<R: Runtime>(app: &AppHandle<R>, modo: &Modo) -> tauri::Resul
             WebviewWindowBuilder::new(app, "main", url)
                 .title("Central")
                 .inner_size(1200.0, 800.0)
+                .min_inner_size(820.0, 560.0)
+                // sem a barra do Windows: a interface desenha cantos arredondados e arrasta pelo cabecalho
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
                 .additional_browser_args(ARGS_WEBVIEW)
                 .initialization_script_for_all_frames(CURSOR_CENTRAL)
                 .center()

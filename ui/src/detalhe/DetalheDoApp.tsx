@@ -33,7 +33,7 @@ import { transicaoDeTela, useTemaVisual } from "../lib/temaVisual";
 import { Terminal } from "../ui/Terminal";
 import { Configuracoes, useConfigsDoApp } from "./Configuracoes";
 import { LogDoServidor } from "./LogDoServidor";
-import { Apresentacao, temApresentacao } from "./apresentacao/Apresentacao";
+import { Apresentacao } from "./apresentacao/Apresentacao";
 
 const PERMISSOES_IFRAME = "display-capture; clipboard-read; clipboard-write; fullscreen; autoplay; microphone; camera";
 const TIPOS: Record<string, string> = { ferramenta: "Ferramenta", jogo: "Jogo", servidor: "Servidor" };
@@ -255,11 +255,6 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
         />
         )}
         <span className="grow" />
-        {temApresentacao(p.id) && (
-          <Botao variant="ghost" size="sm" aria-pressed={guia} className={guia ? "on" : ""} onClick={() => setGuia((g) => !g)}>
-            Como funciona
-          </Botao>
-        )}
         <Botao variant="ghost" size="sm" aria-pressed={detalhes} className={detalhes ? "on" : ""} onClick={() => setDetalhes((d) => !d)}>
           Detalhes
         </Botao>
@@ -389,11 +384,6 @@ export function DetalheDoApp({ project: p, size, procs, up, onClean, onEdit, onU
               <motion.div key="l" className="stage-msg launch" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <h2>{p.name}</h2>
                 {p.description && <p>{p.description}</p>}
-                {temApresentacao(p.id) && (
-                  <button className="launch-guia" onClick={() => setGuia(true)}>
-                    Ver como funciona, passo a passo →
-                  </button>
-                )}
                 <div className="launch-actions">
                   {p.actions.map((a, i) => (
                     <Botao key={a.label} variant={i === 0 ? "primary" : "secondary"} size="lg" loading={ocupado && i === 0} disabled={ocupado} onClick={() => executar(a)}>

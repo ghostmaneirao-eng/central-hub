@@ -13,7 +13,7 @@ pub const GRUPOS: &[(&str, &[&str])] = &[
     ("proc", &["start_process", "stop_process", "start_bridge", "stop_port", "port_open", "set_keep_alive", "status_now"]),
     ("project", &["project_size", "scan_cleanable", "clean_items", "discover_installs", "uninstall_preview", "uninstall_project", "detect_project",
         "config_listar", "config_ler", "config_gravar"]),
-    ("open_target", &["run_action", "open_folder", "open_app_window", "open_steam", "open_panel"]),
+    ("open_target", &["run_action", "open_folder", "open_app_window", "open_steam", "open_panel", "open_notch", "close_notch"]),
     ("central", &["app_root", "read_log_tail", "scan_inbox", "inbox_done", "take_pending_open", "update_pending", "apply_update", "preparar_pacote"]),
     ("cleaner", &["clean_catalog", "clean_scan_one", "clean_run_one", "is_admin", "disk_free", "relaunch_admin", "preparar_admin",
         "limpar_admin", "escanear_admin", "admin_disponivel"]),
@@ -113,10 +113,10 @@ mod testes {
     fn contrato_tem_64_acoes_mais_5_novas_em_8_grupos_e_6_diretos() {
         let mut acoes: Vec<&str> = GRUPOS.iter().flat_map(|(_, a)| a.iter().copied()).collect();
         assert_eq!(GRUPOS.len(), 8);
-        assert_eq!(acoes.len(), 69);
+        assert_eq!(acoes.len(), 71);
         acoes.sort_unstable();
         acoes.dedup();
-        assert_eq!(acoes.len(), 69, "acao repetida");
+        assert_eq!(acoes.len(), 71, "acao repetida");
         assert_eq!(DIRETOS.len(), 6);
     }
 }

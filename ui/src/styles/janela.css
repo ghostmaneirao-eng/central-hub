@@ -1,0 +1,79 @@
+/* Janela sem a barra do Windows, notch, entrada de avatares e correcao da ficha "kv". */
+
+/* --- janela principal com cantos arredondados (decorations:false + transparent) --- */
+html.janela-arredondada,
+html.janela-arredondada body { background: transparent !important; }
+html.janela-arredondada #root {
+  height: 100vh;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  isolation: isolate;
+}
+html.janela-arredondada:fullscreen #root,
+html.janela-arredondada.cheia #root { border-radius: 0; box-shadow: none; }
+.hd { -webkit-user-select: none; user-select: none; }
+.hd-janela { display: inline-flex; gap: 2px; margin-left: 6px; }
+.hd-jb {
+  width: 30px; height: 30px; border: 0; border-radius: 9px; background: transparent; color: var(--fg-2, #a1a1aa);
+  display: grid; place-items: center; cursor: pointer; transition: background-color .15s ease, color .15s ease;
+}
+.hd-jb svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.hd-jb:hover { background: rgba(255, 255, 255, 0.08); color: var(--fg, #fafafa); }
+.hd-jb-x:hover { background: #e5484d; color: #fff; }
+.hd-jb:active { transform: scale(0.94); }
+
+/* --- ficha de detalhes: titulo em cima, valor embaixo; nunca quebra letra a letra --- */
+dl.kv { grid-template-columns: minmax(0, 1fr) !important; row-gap: 2px; }
+dl.kv dt { margin-top: 8px; }
+dl.kv dt:first-child { margin-top: 0; }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+
+/* --- modo notch --- */
+html.janela-notch, html.janela-notch body, html.janela-notch #root { background: transparent !important; overflow: hidden; }
+.nt-palco { position: fixed; inset: 0; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; }
+.nt {
+  position: relative; pointer-events: auto; margin-top: 0;
+  background: #0a0a0b; color: #f4f4f5;
+  border-top-left-radius: 0 !important; border-top-right-radius: 0 !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  font: 500 12px/1.2 var(--font, system-ui);
+  will-change: width, height;
+}
+/* curva concava encaixando no topo da tela */
+.nt-orelha { position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none; }
+.nt-orelha-e { left: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, #0a0a0b 12px); }
+.nt-orelha-d { right: -12px; background: radial-gradient(circle at 100% 100%, transparent 11.5px, #0a0a0b 12px); }
+.nt-compacto { height: 34px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; white-space: nowrap; }
+.nt-compacto b { font-weight: 650; }
+.nt-sep { width: 3px; height: 3px; border-radius: 50%; background: #52525b; }
+.nt-led { width: 7px; height: 7px; border-radius: 50%; background: #52525b; }
+.nt-led.on { background: #30a46c; box-shadow: 0 0 8px #30a46c; }
+.nt-aberto { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+.nt-topo { display: flex; align-items: center; gap: 10px; }
+.nt-ola { display: flex; flex-direction: column; gap: 2px; }
+.nt-ola b { font-size: 14px; }
+.nt-ola small { color: #a1a1aa; font-size: 11.5px; }
+.nt-btn { border: 0; border-radius: 999px; padding: 7px 14px; background: #f4f4f5; color: #0a0a0b; font: 600 12px var(--font, system-ui); cursor: pointer; }
+.nt-btn:active { transform: scale(0.97); }
+.nt-apps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.nt-app { border: 0; background: transparent; color: inherit; border-radius: 14px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; transition: background-color .15s ease; }
+.nt-app:hover { background: rgba(255, 255, 255, 0.07); }
+.nt-app:active { transform: scale(0.96); }
+.nt-app small { font-size: 11px; color: #d4d4d8; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-app-ic { position: relative; width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: hsl(var(--h, 220) 40% 18%); color: hsl(var(--h, 220) 80% 78%); }
+.nt-app-on { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: #30a46c; border: 2px solid #0a0a0b; }
+.nt-vazio { grid-column: 1 / -1; color: #a1a1aa; text-align: center; padding: 20px 0; }
+
+/* --- entrada de avatares --- */
+.ia-fundo { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.ia-fundo i { position: absolute; inset: 0; }
+.ia-cinza { background: #6b6b70; }
+.ia-branco { background: #ffffff; }
+.ia { position: relative; z-index: 1; flex: none; }
+.ia-c { position: absolute; border-radius: 50%; overflow: hidden; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 0 0 3px rgba(255, 255, 255, 0.9); will-change: transform, opacity, filter; }
+.ia-c img, .ia-c svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ia-centro { z-index: 2; }
+.pf-bv, .pf-etapas { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .ia-c { will-change: auto; } }

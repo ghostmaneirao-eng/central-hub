@@ -23,6 +23,9 @@ pub fn dica(n: usize) -> String {
 }
 
 pub fn mostrar_principal<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(n) = app.get_webview_window("notch") {
+        let _ = n.close();
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();

@@ -120,6 +120,50 @@ pub fn open_panel<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String
         .map_err(|e| e.to_string())
 }
 
+/// Modo notch: esconde a janela principal e abre `notch`, uma faixa sem borda, transparente e sempre
+/// por cima, centrada no topo do monitor da Central. A interface cresce e encolhe a janela no hover.
+pub fn open_notch<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    use tauri::Manager;
+    let principal = app.get_webview_window("main");
+    let (x, y, larg) = match principal.as_ref().and_then(|w| w.current_monitor().ok().flatten()) {
+        Some(m) => {
+            let f = m.scale_factor();
+            let pos = m.position().to_logical::<f64>(f);
+            let tam = m.size().to_logical::<f64>(f);
+            (pos.x, pos.y, tam.width)
+        }
+        None => (0.0, 0.0, 1920.0),
+    };
+    let w = 680.0;
+    if let Some(n) = app.get_webview_window("notch") {
+        let _ = n.show();
+    } else {
+        WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("index.html".into()))
+            .title("Central")
+            .inner_size(w, 300.0)
+            .position(x + (larg - w) / 2.0, y)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .additional_browser_args(crate::setup::ARGS_WEBVIEW)
+            .build()
+            .map_err(|e| e.to_string())?;
+    }
+    if let Some(p) = principal {
+        let _ = p.hide();
+    }
+    Ok(())
+}
+
+/// Sai do modo notch: fecha a faixa e devolve a janela principal.
+pub fn close_notch<R: Runtime>(app: &AppHandle<R>) {
+    crate::casca::mostrar_principal(app);
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -166,3 +210,4 @@ mod testes {
         assert!(painel_valido("x").unwrap_err().starts_with("Painel desconhecido"));
     }
 }
+

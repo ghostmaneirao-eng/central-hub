@@ -14,7 +14,7 @@ const PESSOAS = [
   { fundo: ["#F76B15", "#D6409F"], pele: "#9A6440", cabelo: "#0B0B0B", roupa: "#A7F3D0", estilo: 3 },
 ];
 
-function Retrato({ i }: { i: number }) {
+export function Retrato({ i }: { i: number }) {
   const p = PESSOAS[i % PESSOAS.length]!;
   const id = `rp${i}`;
   return (

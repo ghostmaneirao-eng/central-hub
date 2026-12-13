@@ -33,6 +33,8 @@ export interface Acoes {
     open_app_window: { url: string; title?: string };
     open_steam: { appId: string | number };
     open_panel: { id: string };
+    open_notch: Sem;
+    close_notch: Sem;
   };
   central: {
     app_root: Sem;
@@ -107,7 +109,7 @@ export function acao<G extends Grupo, A extends keyof Acoes[G] & string, R = unk
 const GRUPOS: Record<Grupo, readonly string[]> = {
   proc: ["start_process", "stop_process", "start_bridge", "stop_port", "port_open", "set_keep_alive", "status_now"],
   project: ["project_size", "scan_cleanable", "clean_items", "discover_installs", "uninstall_preview", "uninstall_project", "detect_project", "config_listar", "config_ler", "config_gravar"],
-  open_target: ["run_action", "open_folder", "open_app_window", "open_steam", "open_panel"],
+  open_target: ["run_action", "open_folder", "open_app_window", "open_steam", "open_panel", "open_notch", "close_notch"],
   central: ["app_root", "read_log_tail", "scan_inbox", "inbox_done", "take_pending_open", "update_pending", "apply_update", "preparar_pacote"],
   cleaner: ["clean_catalog", "clean_scan_one", "clean_run_one", "is_admin", "disk_free", "relaunch_admin", "preparar_admin", "limpar_admin", "escanear_admin", "admin_disponivel"],
   installer: ["inst_info", "inst_conteudo", "inst_arvore", "inst_abrir_pasta", "inst_fechar_tudo", "inst_validar", "inst_livre_gb", "inst_executar", "inst_abrir", "inst_ver_registro", "inst_atalhos", "inst_sair"],

@@ -256,6 +256,14 @@ async fn despachar(app: AppHandle<Wry>, grupo: &str, req: Value) -> Resp {
             abrir::open_panel(&app, &id)?;
             Ok(Value::Null)
         }
+        ("open_target", "open_notch") => {
+            abrir::open_notch(&app)?;
+            Ok(Value::Null)
+        }
+        ("open_target", "close_notch") => {
+            abrir::close_notch(&app);
+            Ok(Value::Null)
+        }
         // proc
         ("proc", "start_process") => {
             let (id, path, command): (String, String, String) = (arg(&req, "id")?, arg(&req, "path")?, arg(&req, "command")?);

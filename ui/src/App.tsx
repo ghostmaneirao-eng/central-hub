@@ -3,6 +3,7 @@
 import { entregarVideos, temReceptor } from "./lib/soltarVideos";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { chamar } from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
@@ -293,9 +294,13 @@ export default function App() {
     };
     verificar();
     const fora = listen("update-ready", verificar);
+    const doNotch = listen<string>("notch-abrir", (e) => setAberto(e.payload));
+    doNotch.catch(() => {});
+    const tiraNotch = () => doNotch.then((f) => f()).catch(() => {});
     return () => {
       vivo = false;
       fora.then((f) => f());
+      tiraNotch();
     };
   }, []);
   // so os apps que a Central abriu fecham com ela; os ligados por fora nao seguram a atualizacao
@@ -500,7 +505,7 @@ export default function App() {
           <BoasVindas onClose={() => setPulouBoasVindas(true)} onInstall={instalarPacote} />
         )}
 
-        <header className="hd">
+        <header className="hd" data-tauri-drag-region onDoubleClick={(e) => e.target === e.currentTarget && getCurrentWindow().toggleMaximize().catch(() => {})}>
           <div className="hd-brand">
             <button className="hd-gear" aria-label="Sobre a Central" data-tip="Sobre a Central" onClick={() => setFolha({ kind: "sobre" })}>
               <EngrenagemMetalica className={qtdAtivos > 0 ? "gira-devagar" : ""} />
@@ -527,6 +532,14 @@ export default function App() {
           >
             {Icone.pkgIn}
           </Botao>
+          <span className="hd-janela">
+            <button className="hd-jb" aria-label="Minimizar para o topo" data-tip="Minimizar para o topo da tela" onClick={() => chamar("open_notch").catch(() => getCurrentWindow().minimize())}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4.5h8" /><rect x="3" y="7" width="10" height="5" rx="2.5" /></svg>
+            </button>
+            <button className="hd-jb hd-jb-x" aria-label="Fechar" data-tip="Fechar" onClick={() => getCurrentWindow().close()}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
+            </button>
+          </span>
         </header>
 
         <main className={arrastando ? "arrastando" : undefined}>
