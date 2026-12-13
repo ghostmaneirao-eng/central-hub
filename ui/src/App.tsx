@@ -6,7 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { chamar } from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { EngrenagemMetalica } from "./efeitos/EngrenagemMetalica";
 import { DetalheDoApp } from "./detalhe/DetalheDoApp";
 import { Desinstalar } from "./folhas/Desinstalar";
@@ -107,8 +107,11 @@ export default function App() {
     if (reduzir) return setAberto(id);
     setEscolhendo(id);
     window.setTimeout(() => {
-      setAberto(id);
-      setEscolhendo(null);
+      // em transicao: o React monta a tela do programa em pedacos e nao congela a animacao
+      startTransition(() => {
+        setAberto(id);
+        setEscolhendo(null);
+      });
     }, 240);
   };
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -494,7 +497,10 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="app">
-        {!projetoAberto && !embutida && <FundoEscolhido />}
+        {/* fica montado e so some: remontar o WebGL/WebGPU ao voltar travava ~100 ms (o motor pausa sozinho quando escondido) */}
+        <div className="fundo-casca" hidden={!!projetoAberto || !!embutida}>
+          <FundoEscolhido />
+        </div>
         <CursorEscolhido alvos={ALVOS_DO_CURSOR} />
         <Dica />
         <AnimatePresence>{splash && <Splash key="splash" />}</AnimatePresence>

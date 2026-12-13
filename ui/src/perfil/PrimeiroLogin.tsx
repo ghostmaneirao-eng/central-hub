@@ -66,7 +66,7 @@ export function PrimeiroLogin({ apps, onFim }: { apps: number; onFim: () => void
     <motion.div className="pf-oobe" role="dialog" aria-modal="true" aria-label="Criar seu perfil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }}>
       <div className="pf-oobe-fundo" aria-hidden="true" style={{ ["--pf-cor" as string]: p.cor }} />
       <FundoIntro />
-      <AnimatePresence mode="wait" initial={false}>
+      <AnimatePresence mode="wait">
         {passo === -1 ? (
           <motion.section key="bv" className="pf-bv" {...slide}>
             <motion.div className="pf-bv-texto" initial={reduzir ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduzir ? 0 : 1.75, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>

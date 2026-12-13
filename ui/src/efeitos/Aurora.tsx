@@ -103,6 +103,12 @@ export function Aurora({ cor = "#7c9cff", velocidade = 1, intensidade = 1 }: { c
       if (!document.hidden) {
         t += ((agora - antes) / 1000) * v;
         const base = hexParaRgb(c);
+        if (cv.offsetParent === null) {
+          // escondido: nao desenha (o laco segue barato ate voltar)
+          antes = agora;
+          raf = requestAnimationFrame(quadro);
+          return;
+        }
         gl.uniform1f(uT, t);
         gl.uniform2f(uRes, cv.width, cv.height);
         gl.uniform3fv(uC1, girarMatiz(base, -40));

@@ -77,3 +77,7 @@ html.janela-notch, html.janela-notch body, html.janela-notch #root { background:
 .ia-centro { z-index: 2; }
 .pf-bv, .pf-etapas { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .ia-c { will-change: auto; } }
+
+/* fundo do programa entra suave depois da transicao de abrir */
+.fundo-programa > * { animation: fundo-entra .6s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes fundo-entra { from { opacity: 0; } to { opacity: 1; } }
