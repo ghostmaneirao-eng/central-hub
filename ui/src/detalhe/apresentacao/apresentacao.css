@@ -115,3 +115,10 @@
 .ws-main { position: relative; }
 .launch-guia { background: none; border: 0; color: var(--apr-acc, #0a84ff); font: inherit; font-size: 14px; cursor: pointer; padding: 4px 0 16px; }
 .launch-guia:hover { text-decoration: underline; }
+
+/* previa na lista de download (folha Instalar > Do GitHub) */
+.loja-previa { --apr-acc: var(--acc, #0a84ff); margin-top: 4px; white-space: normal; }
+.loja-previa p { overflow: visible; text-overflow: clip; }
+.loja-previa summary { cursor: pointer; width: fit-content; }
+.loja-previa p { margin: 6px 0; }
+.loja-previa .cena { min-height: 200px; padding: 14px; }

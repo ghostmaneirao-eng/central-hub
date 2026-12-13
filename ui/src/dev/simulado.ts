@@ -208,6 +208,7 @@ export function ligarSimulado() {
         case "engine_run": {
           const a = (args as { args: string[] }).args;
           if (a[0] === "list") return { code: 0, out: "", resultado: { apps: projetos.map((p) => ({ id: p.id, nome: p.name, estado: { versao: "1.0.0" } })), compartilhaveis: projetos.map((p) => ({ id: p.id, tamanho: 50_000_000 })) } };
+          if (a[0] === "loja") return { code: 0, out: "", resultado: { ok: true, repo: "simulado", central: null, apps: projetos.map((p, i) => ({ id: p.id, nome: p.name, versao: "1.1.0", instalada: i % 2 ? "1.0.0" : "", estado: i % 2 ? "atualizar" : "instalar" })) } };
           if (a[0] === "doctor") return { code: 0, out: "", resultado: { itens: [{ nome: "Windows", estado: "ok", detalhe: "Windows 11 Pro" }, { nome: "Node.js", estado: "aviso", detalhe: "não encontrado", como: "winget install OpenJS.NodeJS" }] } };
           return { code: 1, out: "simulado", resultado: null };
         }

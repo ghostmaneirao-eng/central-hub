@@ -2,6 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { erroDoMotor, rodarMotor, useAndamentoDoMotor } from "../lib/motor";
 import { Botao } from "../ui/Botao";
+import { Cena } from "../detalhe/apresentacao/Cenas";
+import { APRESENTACOES } from "../detalhe/apresentacao/conteudo";
+import "../detalhe/apresentacao/apresentacao.css";
 
 interface Publicado {
   id: string;
@@ -73,6 +76,13 @@ export function DoGitHub({ onMudou }: { onMudou: () => void }) {
               <span className="grow">
                 <b>{a.nome}</b>
                 <span className="muted small"> · {a.estado === "atualizar" ? `v${a.instalada} → v${a.versao}` : `v${a.versao}`}</span>
+                {APRESENTACOES[a.id] && (
+                  <details className="loja-previa">
+                    <summary className="linkish small">O que ele faz</summary>
+                    <p className="muted small">{APRESENTACOES[a.id].resumo}</p>
+                    <Cena id={a.id} />
+                  </details>
+                )}
               </span>
               {ocupado === a.id ? (
                 <span className="muted small">Instalando…</span>
