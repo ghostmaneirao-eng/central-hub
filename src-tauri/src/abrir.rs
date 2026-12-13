@@ -134,13 +134,15 @@ pub fn open_notch<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
         }
         None => (0.0, 0.0, 1920.0),
     };
-    let w = 680.0;
+    // tamanho fixo: a barra anima dentro da janela transparente; a interface deixa o mouse atravessar
+    // tudo fora da barra (set_ignore_cursor_events), entao a janela nunca muda de tamanho
+    let (w, h) = (700.0, 320.0);
     if let Some(n) = app.get_webview_window("notch") {
         let _ = n.show();
     } else {
         WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("index.html".into()))
             .title("Central")
-            .inner_size(w, 300.0)
+            .inner_size(w, h)
             .position(x + (larg - w) / 2.0, y)
             .decorations(false)
             .transparent(true)

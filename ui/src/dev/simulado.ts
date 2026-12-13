@@ -149,6 +149,7 @@ let salvo = JSON.stringify(vazio ? [] : projetos, null, 2);
 const atualizacaoSimulada = new URLSearchParams(location.search).has("atualizacao");
 
 export function ligarSimulado() {
+  (window as { __CENTRAL_SIMULADA__?: boolean }).__CENTRAL_SIMULADA__ = true;
   if (atualizacaoSimulada) setTimeout(() => void emit("update-ready", null), 2500);
   // `?janela=panel-limpeza` (ou instalador/desinstalador) simula as outras janelas da Central.
   mockWindows(new URLSearchParams(location.search).get("janela") ?? "main");

@@ -3,7 +3,6 @@
 import { entregarVideos, temReceptor } from "./lib/soltarVideos";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { chamar } from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { lazy, startTransition, Suspense, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
@@ -121,7 +120,7 @@ export default function App() {
   const perfil = usePerfil();
   const [soltando, setSoltando] = useState(false);
   const [raiz, setRaiz] = useState("");
-  const [telaCheia, setTelaCheia] = useState(false);
+  const [, setTelaCheia] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [sobreLixeira, setSobreLixeira] = useState(false);
   const [faseLixeira, setFaseLixeira] = useState<FaseLixeira | null>(null);
@@ -539,10 +538,7 @@ export default function App() {
             {Icone.pkgIn}
           </Botao>
           <span className="hd-janela">
-            <button className="hd-jb" aria-label="Minimizar para o topo" data-tip="Minimizar para o topo da tela" onClick={() => chamar("open_notch").catch(() => getCurrentWindow().minimize())}>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4.5h8" /><rect x="3" y="7" width="10" height="5" rx="2.5" /></svg>
-            </button>
-            <button className="hd-jb hd-jb-x" aria-label="Fechar" data-tip="Fechar" onClick={() => getCurrentWindow().close()}>
+            <button className="hd-jb hd-jb-x" aria-label="Fechar" data-tip="Fechar (vira a barra do topo)" onClick={() => getCurrentWindow().close()}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
             </button>
           </span>
@@ -645,29 +641,6 @@ export default function App() {
           )}
         </main>
 
-        {projetos && projetos.length > 0 && (
-          <footer className="foot">
-            <span className={`foot-live${qtdAtivos > 0 ? " on" : ""}`}>
-              <i />
-              <motion.b key={qtdAtivos} className="tnum" initial={{ scale: 1.05 }} animate={{ scale: 1 }} transition={mola.snappy}>
-                {qtdAtivos}
-              </motion.b>{" "}
-              ativos
-            </span>
-            <span className="sp" />
-            <Botao
-              variant="ghost"
-              size="sm"
-              icon
-              className="btn-full"
-              aria-label={telaCheia ? "Sair da tela cheia" : "Tela cheia"}
-              data-tip={telaCheia ? "Sair da tela cheia" : "Tela cheia"}
-              onClick={alternarTelaCheia}
-            >
-              {telaCheia ? Icone.exitFull : Icone.full}
-            </Botao>
-          </footer>
-        )}
 
         {folha?.kind === "sobre" && (
           <div className="cracha-lado">

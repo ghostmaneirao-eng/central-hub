@@ -7,7 +7,6 @@
 //! - Notificacao "<app> parou de rodar" quando um app cai sozinho (codigo != 0, nao parado pela Central).
 //! - WebView2 garantido antes de abrir qualquer janela (ADR-003), com os textos.
 
-use std::sync::atomic::Ordering;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime, WindowEvent};
@@ -67,12 +66,12 @@ pub fn ao_evento_da_janela<R: Runtime>(janela: &tauri::Window<R>, ev: &WindowEve
         return;
     }
     if let WindowEvent::CloseRequested { api, .. } = ev {
-        let manter = janela.app_handle().state::<crate::processos::KeepAlive>().0.load(Ordering::Relaxed);
-        if manter {
-            api.prevent_close();
+        // o X nao encerra: esconde a Central, mostra a barra do topo e segue na bandeja.
+        // Encerrar de verdade e pelo menu da bandeja ("Encerrar tudo e sair").
+        api.prevent_close();
+        let app = janela.app_handle();
+        if crate::abrir::open_notch(app).is_err() {
             let _ = janela.hide();
-        } else {
-            janela.app_handle().exit(0);
         }
     }
 }

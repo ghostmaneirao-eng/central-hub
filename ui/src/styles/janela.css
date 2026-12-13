@@ -32,25 +32,39 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: normal;
 
 /* --- modo notch --- */
 html.janela-notch, html.janela-notch body, html.janela-notch #root { background: transparent !important; overflow: hidden; }
-.nt-palco { position: fixed; inset: 0; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; }
+.nt-palco { position: fixed; inset: 0; display: flex; pointer-events: none; }
+.nt-h-e { justify-content: flex-start; } .nt-h-c { justify-content: center; } .nt-h-d { justify-content: flex-end; }
+.nt-v-t { align-items: flex-start; } .nt-v-m { align-items: center; } .nt-v-b { align-items: flex-end; }
 .nt {
-  position: relative; pointer-events: auto; margin-top: 0;
-  background: #0a0a0b; color: #f4f4f5;
-  border-top-left-radius: 0 !important; border-top-right-radius: 0 !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  position: relative; pointer-events: auto; overflow: hidden;
+  background: #0a0a0b; color: #f4f4f5; border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.07);
   font: 500 12px/1.2 var(--font, system-ui);
-  will-change: width, height;
+  cursor: grab; -webkit-user-select: none; user-select: none;
+  transition: border-radius .3s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease;
 }
+.nt-aberto, .nt-aberto * { cursor: default; }
+.nt-aberto button, .nt-aberto button * { cursor: pointer; }
+.nt.nt-arrastando { cursor: grabbing; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.14); }
+/* lado colado na borda fica reto */
+.nt-v-t .nt { border-top-left-radius: 0; border-top-right-radius: 0; }
+.nt-v-b .nt { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.nt-h-e .nt { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.nt-h-d .nt { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.nt.nt-est-aberto { border-radius: 24px; }
+.nt-v-t .nt.nt-est-aberto { border-top-left-radius: 0; border-top-right-radius: 0; }
+.nt-v-b .nt.nt-est-aberto { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.nt-encaixe { overflow: clip; overflow-clip-margin: 12px; }
 /* curva concava encaixando no topo da tela */
 .nt-orelha { position: absolute; top: 0; width: 12px; height: 12px; pointer-events: none; }
 .nt-orelha-e { left: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, #0a0a0b 12px); }
 .nt-orelha-d { right: -12px; background: radial-gradient(circle at 100% 100%, transparent 11.5px, #0a0a0b 12px); }
-.nt-compacto { height: 34px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; white-space: nowrap; }
+.nt-compacto { position: absolute; inset: 0; height: 34px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; white-space: nowrap; }
 .nt-compacto b { font-weight: 650; }
 .nt-sep { width: 3px; height: 3px; border-radius: 50%; background: #52525b; }
 .nt-led { width: 7px; height: 7px; border-radius: 50%; background: #52525b; }
 .nt-led.on { background: #30a46c; box-shadow: 0 0 8px #30a46c; }
-.nt-aberto { padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+.nt-aberto { position: absolute; inset: 0; width: 640px; padding: 14px 18px 16px; transform-origin: top center; display: flex; flex-direction: column; gap: 14px; }
 .nt-topo { display: flex; align-items: center; gap: 10px; }
 .nt-ola { display: flex; flex-direction: column; gap: 2px; }
 .nt-ola b { font-size: 14px; }
@@ -81,3 +95,4 @@ html.janela-notch, html.janela-notch body, html.janela-notch #root { background:
 /* fundo do programa entra suave depois da transicao de abrir */
 .fundo-programa > * { animation: fundo-entra .6s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes fundo-entra { from { opacity: 0; } to { opacity: 1; } }
+.nt-aberto[aria-hidden="true"] { pointer-events: none; }
