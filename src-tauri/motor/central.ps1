@@ -763,12 +763,15 @@ function Get-Loja {
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   $repo = Get-LojaRepo
   $token = Get-LojaToken
-  if (-not $token) { Emit-Resultado @{ ok = $false; conectar = $true; repo = $repo; erro = 'GitHub não conectado neste PC. Instale o GitHub CLI e rode: gh auth login' }; exit 5 }
-  $cab = @{ Authorization = "Bearer $token"; 'User-Agent' = 'Central'; 'X-GitHub-Api-Version' = '2022-11-28' }
+  # repositorio publico: sem login funciona (limite do GitHub: 60 consultas por hora por PC); com o login do
+  # GitHub CLI, usa o token dele (limite maior e acesso a repositorio privado, se um dia voltar a ser)
+  $cab = @{ 'User-Agent' = 'Central'; 'X-GitHub-Api-Version' = '2022-11-28' }
+  if ($token) { $cab.Authorization = "Bearer $token" }
   try { $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $cab -TimeoutSec 30 }
   catch {
     $st = 0; try { $st = [int]$_.Exception.Response.StatusCode } catch {}
-    if ($st -eq 404) { Fail "Nenhuma versão publicada em $repo (ou a sua conta não tem acesso a ele)." }
+    if ($st -eq 404) { Fail "Nenhuma versão publicada em $repo." }
+    if ($st -eq 403 -and -not $token) { Fail 'O GitHub limitou as consultas deste PC por agora. Tente de novo em alguns minutos.' }
     if ($st -eq 401) { Emit-Resultado @{ ok = $false; conectar = $true; repo = $repo; erro = 'O login do GitHub expirou. Rode: gh auth login' }; exit 5 }
     Fail "Não consegui falar com o GitHub: $($_.Exception.Message)"
   }

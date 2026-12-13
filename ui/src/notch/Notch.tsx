@@ -71,7 +71,7 @@ function posicaoDaJanela(an: Ancora, a: { x: number; y: number; w: number; h: nu
 const facilidade = (t: number) => 1 - Math.pow(1 - t, 4);
 
 export function Notch() {
-  const [estado, setEstado] = useState<EstadoNotch>("compacto");
+  const [estado, setEstado] = useState<EstadoNotch>(() => (import.meta.env.DEV && new URLSearchParams(location.search).get("aberto") ? "aberto" : "compacto"));
   const [ancora, setAncora] = useState<Ancora>(() => {
     try {
       return JSON.parse(localStorage.getItem(CHAVE) || "")?.ancora ?? { h: "c", v: "t" };
