@@ -101,7 +101,7 @@ export function enderecosLan(port) {
   return v;
 }
 
-export function createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, version, iceServers, encerrar, inicio = Date.now() }) {
+export function createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, amigos, version, iceServers, encerrar, inicio = Date.now() }) {
   const pub = path.join(root, 'public');
 
   /** Muda quando algum arquivo do painel/espectador muda: as paginas recarregam sozinhas. */
@@ -250,6 +250,7 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
             res.writeHead(200);
             return res.end(buf);
           }
+          if (p === '/api/amigos') return json(res, 200, amigos ? await amigos.situacao() : { configurado: false });
           if (p === '/api/admin/log') return json(res, 200, { eventos: log.recentes(Math.min(300, +url.searchParams.get('n') || 300)) });
           if (p === '/api/admin/diag') return json(res, 200, { linhas: log.diagRecente(Math.min(1000, +url.searchParams.get('n') || 100)) });
           return nao(res);
@@ -271,6 +272,14 @@ export function createApp({ root, config, log, signaling, tunnel, native, winlis
           log('Parada pedida: avisando quem está na sala e encerrando.', 'warn');
           setImmediate(() => encerrar('server-stopped'));
           return;
+        }
+        if (p === '/api/admin/amigos') {
+          if (!amigos) return json(res, 503, { error: 'indisponível' });
+          try {
+            return json(res, 200, await amigos.acao(await lerCorpo(req)));
+          } catch (e) {
+            return json(res, e.status && e.status < 600 ? e.status : 502, { error: e.message });
+          }
         }
         if (p === '/api/admin/tunnel') {
           const { acao } = await lerCorpo(req);

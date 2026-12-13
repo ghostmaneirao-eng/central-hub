@@ -39,7 +39,7 @@ import {
 } from "./lib/projetos";
 import { alternarTema, useTema } from "./lib/tema";
 import { useProcessos } from "./lib/useProcessos";
-import { Aviso } from "./ui/Aviso";
+import { Toaster, toast } from "sonner";
 import { Paleta } from "./ui/Paleta";
 import { MenuRapido } from "./ui/MenuRapido";
 import { CursorEscolhido, FundoEscolhido } from "./ui/Tematizado";
@@ -91,8 +91,6 @@ const TITULO_FOLHA: Record<FolhaAberta["kind"], string> = {
 export default function App() {
   useLimpezaAutomatica(); // Otimizador: limpeza automatica opcional (desligada ate o usuario ligar)
   // Avisos empilhados (fase 2): ate 3 visiveis, o mais novo embaixo; cada um some sozinho.
-  const [avisos, setAvisos] = useState<{ id: number; text: string }[]>([]);
-  const proximoAviso = useRef(0);
   const [splash, setSplash] = useState(true);
   const [aberto, setAberto] = useState<string | null>(null);
   const [paleta, setPaleta] = useState(false);
@@ -135,11 +133,10 @@ export default function App() {
   }, []);
   useCursorTexto();
 
+  // Avisos pelo sonner (2026-12-12): mesmo texto nao repete (id = texto), 3,6 s, pausa com o mouse em cima.
   const avisar = useCallback((text: string) => {
-    const id = ++proximoAviso.current;
-    setAvisos((l) => [...l.filter((a) => a.text !== text), { id, text }].slice(-3));
+    toast(text, { id: text, duration: 3600 });
   }, []);
-  const fecharAviso = useCallback((id: number) => setAvisos((l) => l.filter((a) => a.id !== id)), []);
   // So pacote .mrl entra (pedido do usuario): cada arquivo passa pelo preparar_pacote (pasta e .zip comum sao recusados,
   // .zip de pacote vira .mrl). O que sobrar vai para a folha de instalacao.
   const instalar = useCallback(
@@ -757,13 +754,14 @@ export default function App() {
           />
         )}
 
-        <div className="toasts">
-          <AnimatePresence initial={false}>
-            {avisos.map((a) => (
-              <Aviso key={a.id} text={a.text} onDone={() => fecharAviso(a.id)} />
-            ))}
-          </AnimatePresence>
-        </div>
+        <Toaster
+          position="bottom-center"
+          visibleToasts={3}
+          gap={8}
+          offset={26}
+          theme={document.documentElement.dataset.theme === "light" ? "light" : "dark"}
+          toastOptions={{ unstyled: true, classNames: { toast: "toast aviso-sonner" } }}
+        />
       </div>
     </MotionConfig>
   );

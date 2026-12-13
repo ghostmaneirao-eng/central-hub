@@ -1,6 +1,8 @@
 // Paleta de comandos (fase 3 da nova interface, 2026-12-08): Ctrl+K abre, digitar filtra, setas escolhem,
 // Enter executa, Esc fecha. Sem animacao de entrada: e acao de teclado e frequente (padrao visual).
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+// Desde 2026-12-12 a lista e do cmdk: busca aproximada (letras fora de ordem/erro leve), ordem por relevancia, acessibilidade.
+import { Command } from "cmdk";
+import { type KeyboardEvent } from "react";
 
 export interface ItemPaleta {
   id: string;
@@ -10,81 +12,49 @@ export interface ItemPaleta {
   acao: () => void;
 }
 
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export function Paleta({ itens, onFechar }: { itens: ItemPaleta[]; onFechar: () => void }) {
-  const [busca, setBusca] = useState("");
-  const [ativo, setAtivo] = useState(0);
-  const lista = useRef<HTMLUListElement>(null);
-
-  const filtrados = useMemo(() => {
-    const q = semAcento(busca.trim());
-    if (!q) return itens;
-    return itens.filter((i) => semAcento(`${i.rotulo} ${i.dica ?? ""}`).includes(q));
-  }, [busca, itens]);
-
-  useEffect(() => setAtivo(0), [busca]);
-  useEffect(() => {
-    lista.current?.querySelector<HTMLElement>(`[data-i="${ativo}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [ativo]);
-
-  const executar = (i: ItemPaleta | undefined) => {
-    if (!i) return;
+  const executar = (i: ItemPaleta) => {
     onFechar();
     i.acao();
   };
-
   const tecla = (e: KeyboardEvent) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setAtivo((a) => Math.min(filtrados.length - 1, a + 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setAtivo((a) => Math.max(0, a - 1));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      executar(filtrados[ativo]);
-    } else if (e.key === "Escape") {
+    if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation(); // nao deixa o Esc da Central fechar o app aberto junto
       onFechar();
     }
   };
-
   return (
     <div className="paleta-fundo" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
-      <div className="paleta" role="dialog" aria-modal="true" aria-label="Paleta de comandos" onKeyDown={tecla}>
-        <input
-          autoFocus
-          className="paleta-busca"
-          placeholder="Buscar app ou ação…"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="paleta-lista"
-          aria-activedescendant={filtrados[ativo] ? `paleta-${filtrados[ativo].id}` : undefined}
-        />
-        <ul className="paleta-lista" id="paleta-lista" role="listbox" ref={lista}>
-          {filtrados.map((i, n) => (
-            <li
-              key={i.id}
-              id={`paleta-${i.id}`}
-              data-i={n}
-              role="option"
-              aria-selected={n === ativo}
-              className={n === ativo ? "on" : ""}
-              onMouseMove={() => setAtivo(n)}
-              onClick={() => executar(i)}
-            >
+      <Command
+        className="paleta"
+        label="Paleta de comandos"
+        onKeyDown={tecla}
+        filter={(valor, busca, chaves) => {
+          const alvo = semAcento(`${valor} ${(chaves ?? []).join(" ")}`);
+          const q = semAcento(busca.trim());
+          if (!q) return 1;
+          if (alvo.includes(q)) return alvo.startsWith(q) ? 1 : 0.8;
+          // letras na ordem, com buracos ("trnscr" acha "Transcritor")
+          let k = 0;
+          for (const c of alvo) if (c === q[k]) k++;
+          return k === q.length ? 0.3 : 0;
+        }}
+      >
+        <Command.Input autoFocus className="paleta-busca" placeholder="Buscar app ou ação…" />
+        <Command.List className="paleta-lista">
+          <Command.Empty className="paleta-vazio">Nada encontrado. Tente o nome de um app.</Command.Empty>
+          {itens.map((i) => (
+            <Command.Item key={i.id} value={`${i.rotulo} ${i.id}`} keywords={i.dica ? [i.dica] : undefined} onSelect={() => executar(i)}>
               <span className="paleta-rotulo">{i.rotulo}</span>
               {i.dica && <span className="paleta-dica">{i.dica}</span>}
               {i.atalho && <kbd>{i.atalho}</kbd>}
-            </li>
+            </Command.Item>
           ))}
-          {filtrados.length === 0 && <li className="paleta-vazio">Nada com “{busca}”. Tente o nome de um app.</li>}
-        </ul>
-      </div>
+        </Command.List>
+      </Command>
     </div>
   );
 }

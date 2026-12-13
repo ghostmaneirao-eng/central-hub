@@ -605,7 +605,7 @@
   max-height: min(360px, 50vh);
   overflow-y: auto;
 }
-.paleta-lista li {
+.paleta-lista li, .paleta-lista [cmdk-item], .paleta-lista [cmdk-empty] {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -615,7 +615,7 @@
   color: var(--mut);
   font-size: 13.5px;
 }
-.paleta-lista li.on { background: var(--surface); color: var(--fg); }
+.paleta-lista li.on, .paleta-lista [cmdk-item][data-selected="true"] { background: var(--surface); color: var(--fg); }
 .paleta-rotulo { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paleta-dica { font-size: 11.5px; }
 .paleta-lista kbd {

@@ -1,0 +1,8 @@
+# Ponto de encontro dos amigos. O id do KV e preenchido pelo configurar.mjs na primeira vez.
+name = "transmitir-tela-amigos"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "CT"
+id = "PREENCHIDO-PELO-CONFIGURAR"

@@ -11,6 +11,7 @@ import { mostrarQrEmOnda } from './qr-onda.js';
 import { ajustarSdp, ordenarCodecs } from './sdp.js';
 import { atualizarLista } from './lista.js';
 import { desenharServidor as desenharServidorAba, desenharTunel as desenharTunelAba, linhaRegistro } from './servidor-aba.js';
+import { anunciarAoVivo, iniciarAmigos, saiuDoAr } from './amigos-aba.js';
 import { aCada, animarNumero, criarFaisca, soltarReacao } from './ritmo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -127,6 +128,7 @@ function receber(m) {
       st.resume = m.resumeToken;
       st.ice = m.ice || [];
       mostrarCodigo(m.code, m.rotatesAt, m.fixed);
+      anunciarAoVivo(linkSala());
       pedirQr();
       if (m.resumed) for (const v of m.viewers) if (!st.pares.has(v.id)) entrouEspectador(v, false);
       alternar($('aprovar-vivo'), m.aprovar);
@@ -134,6 +136,7 @@ function receber(m) {
     case 'code':
       st.sala = { ...st.sala, code: m.code, rotatesAt: m.rotatesAt };
       mostrarCodigo(m.code, m.rotatesAt, m.fixed);
+      anunciarAoVivo(linkSala());
       pedirQr();
       return;
     case 'qr':
@@ -374,6 +377,7 @@ async function trocarTela(fonte = null) {
 }
 
 function parar(motivo, avisarServidor = true) {
+  saiuDoAr();
   if (avisarServidor) enviar({ t: 'end' });
   for (const id of [...st.pares.keys()]) fecharPar(id);
   st.relay?.stop();
@@ -917,9 +921,10 @@ $('ligar-link').onclick = () => admin('tunnel', { acao: st.status?.tunnel?.statu
 $('tunel').onclick = () => admin('tunnel', { acao: ligado($('tunel')) ? 'desligar' : 'ligar' }).then(atualizarStatus);
 $('instalar-tunel').onclick = () => admin('tunnel', { acao: 'instalar' }).then(atualizarStatus);
 $('copiar-registro').onclick = () => copiar([...$('registro').children].map((li) => li.innerText.replace('\n', ' ')).join('\n'), 'Registro copiado');
-for (const [aba, painel] of [['aba-transmissao', 'painel-transmissao'], ['aba-servidor', 'painel-servidor']])
+const ABAS = [['aba-transmissao', 'painel-transmissao'], ['aba-amigos', 'painel-amigos'], ['aba-servidor', 'painel-servidor']];
+for (const [aba, painel] of ABAS)
   $(aba).onclick = () => {
-    for (const [a, p] of [['aba-transmissao', 'painel-transmissao'], ['aba-servidor', 'painel-servidor']]) {
+    for (const [a, p] of ABAS) {
       $(a).setAttribute('aria-selected', String(a === aba));
       $(p).classList.toggle('hidden', p !== painel);
     }
@@ -939,6 +944,7 @@ function escolherPerfil(p) {
 for (const b of document.querySelectorAll('.perfil button')) b.onclick = () => escolherPerfil(b.dataset.perfil);
 escolherPerfil(st.perfil);
 
+iniciarAmigos({ toast, abrirAba: () => $('aba-amigos').click(), linkAtual: () => (st.stream ? linkSala() : '') });
 conectar();
 atualizarStatus();
 aCada(5000, atualizarStatus, { sempre: true }); // status segue com a aba escondida: o link e a sala dependem dele

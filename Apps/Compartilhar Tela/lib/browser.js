@@ -20,13 +20,13 @@ export function navegadores(env = process.env) {
 
 export const FLAGS = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion'];
 
-export function abrirJanela(url, { root, log = () => {}, existe = fs.existsSync, spawnImpl = spawn, env = process.env } = {}) {
+export function abrirJanela(url, { root, log = () => {}, existe = fs.existsSync, spawnImpl = spawn, env = process.env, pasta = '.janela', tamanho = '1280,860' } = {}) {
   const exe = navegadores(env).find((p) => existe(p));
   if (!exe) {
     log('Nenhum Edge, Chrome ou Brave encontrado para a janela própria. Abra ' + url + ' no navegador.', 'warn');
     return false;
   }
-  const args = [`--app=${url}`, `--user-data-dir=${path.join(root, '.janela')}`, '--no-first-run', '--window-size=1280,860', ...FLAGS];
+  const args = [`--app=${url}`, `--user-data-dir=${path.join(root, pasta)}`, '--no-first-run', `--window-size=${tamanho}`, ...FLAGS];
   spawnImpl(exe, args, { detached: true, stdio: 'ignore', windowsHide: false }).unref();
   log(`Painel aberto em janela própria (${path.basename(exe)}).`, 'ok');
   return true;

@@ -10,6 +10,7 @@ const busca = new URLSearchParams(location.search);
 const FORCAR_ROTA = busca.get('rota') === 'alternativa';
 const CODIGO_LINK = (/^\/([A-Za-z0-9-]{4,12})$/.exec(location.pathname)?.[1] || '').toUpperCase().replace(/-/g, '');
 const QR = busca.get('q') || '';
+const APP = busca.get('app') === '1'; // aberto pela janela do programa (link transmitirtela:// ou aba Amigos)
 const P2P_MS = 9000;
 const DESISTE_MS = 15_000;
 
@@ -76,7 +77,7 @@ function conectar() {
     if (st.token) {
       st.retomando = true;
       enviar({ t: 'rejoin', token: st.token });
-    } else if (CODIGO_LINK && QR && !st.assistindo) entrar(); // veio pelo QR: entra sozinho
+    } else if (CODIGO_LINK && (QR || APP) && !st.assistindo) entrar(); // veio pelo QR ou pelo programa: entra sozinho
   };
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return st.relay?.receber(e.data);
@@ -158,7 +159,7 @@ function receber(m) {
         st.retomando = false;
         st.token = '';
         sessionStorage.removeItem('ct.token');
-        if (CODIGO_LINK && QR) entrar();
+        if (CODIGO_LINK && (QR || APP)) entrar();
         return;
       }
       return encerrar('A transmissão terminou', m.reason === 'server-stopped' ? 'Quem transmite desligou o servidor.' : 'Obrigado por assistir.');
@@ -449,10 +450,60 @@ async function estatisticas() {
   enviar({ t: 'stats', stats: { fps: Math.round(e.fps), rtt: Math.round(e.rtt || 0), kbps: Math.round(e.kbps), perda: +(e.perda || 0).toFixed(3), rota: st.modo === 'rota', w: e.w || 0, h: e.h || 0 } });
 }
 
-// ---------- inicio ----------
-if (CODIGO_LINK) casas.definir(CODIGO_LINK);
-if (QR) {
-  $('entrar').textContent = 'Entrando…';
-  $('entrar').disabled = true;
+// ---------- abrir no programa ----------
+// Recebeu o link e tem o Transmitir Tela instalado? Abre na janela do programa (mais opcoes, sem abas do navegador).
+// O navegador nao diz se o programa existe: tenta o link transmitirtela:// e, se a pagina perde o foco, foi aberto.
+// Sem programa nada acontece e segue aqui; isso fica lembrado por 7 dias para nao tentar a cada link.
+const SEM_PROGRAMA = 'ct.semPrograma';
+function tentarPrograma() {
+  if (APP || !CODIGO_LINK || location.protocol !== 'https:') return Promise.resolve(false);
+  if (Date.now() - Number(localStorage.getItem(SEM_PROGRAMA) || 0) < 7 * 864e5) return Promise.resolve(false);
+  const salaUrl = `${location.origin}/${CODIGO_LINK}`;
+  return new Promise((ok) => {
+    let saiu = false;
+    const marcar = () => (saiu = true);
+    addEventListener('blur', marcar, { once: true });
+    document.addEventListener('visibilitychange', marcar, { once: true });
+    location.href = `transmitirtela://assistir?u=${encodeURIComponent(salaUrl)}`;
+    setTimeout(() => {
+      removeEventListener('blur', marcar);
+      document.removeEventListener('visibilitychange', marcar);
+      if (!saiu) localStorage.setItem(SEM_PROGRAMA, String(Date.now()));
+      else localStorage.removeItem(SEM_PROGRAMA);
+      ok(saiu);
+    }, 1600);
+  });
 }
-conectar();
+
+function iniciar() {
+  if (CODIGO_LINK) casas.definir(CODIGO_LINK);
+  if (QR || (APP && CODIGO_LINK)) {
+    $('entrar').textContent = 'Entrando…';
+    $('entrar').disabled = true;
+  }
+  conectar();
+}
+
+// ---------- inicio ----------
+if (APP) {
+  document.body.classList.add('no-programa');
+  const nome = localStorage.getItem('ct.nome');
+  if (nome && !$('nome').value) $('nome').value = nome;
+}
+$('nome').addEventListener('change', () => localStorage.setItem('ct.nome', $('nome').value.trim()));
+tentarPrograma().then((abriu) => {
+  if (!abriu) return iniciar();
+  sobre('Aberto no Transmitir Tela', 'A transmissão abriu na janela do programa. Pode fechar esta aba.', false, {
+    rotulo: 'Assistir aqui no navegador',
+    acao: () => {
+      $('sobre').classList.add('hidden');
+      iniciar();
+    },
+  });
+});
+
+// ---------- janela flutuante (picture-in-picture) ----------
+if (document.pictureInPictureEnabled) {
+  $('pip').classList.remove('hidden');
+  $('pip').onclick = () => (document.pictureInPictureElement ? document.exitPictureInPicture() : $('video').requestPictureInPicture()).catch(() => {});
+}

@@ -1,0 +1,34 @@
+/* Bibliotecas de interface (2026-12-12): sonner, Radix, cmdk e number-flow vestidos com os tokens do design system v2.
+   As bibliotecas dao comportamento e acessibilidade; o visual e todo daqui. */
+
+/* ---------- sonner (avisos) ---------- */
+[data-sonner-toaster] { --width: 360px; font-family: inherit; }
+[data-sonner-toast].aviso-sonner {
+  position: absolute; left: 0; right: 0; bottom: auto; margin: 0 auto; width: fit-content; max-width: var(--width);
+  display: flex; align-items: center; gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-5); border-radius: var(--raio-lg);
+  font-size: var(--tipo-corpo); font-weight: 600; color: var(--fg);
+  background: var(--surface2); border: 1px solid var(--line); box-shadow: 0 14px 34px -10px rgb(0 0 0 / 0.6);
+}
+[data-sonner-toast].aviso-sonner [data-button] {
+  height: 32px; padding: 0 var(--esp-3); border-radius: var(--raio-md); border: 0;
+  background: var(--btn-primary); color: #fff; font: inherit; font-size: var(--tipo-pequeno);
+}
+
+/* ---------- Radix Dialog (folha) ---------- */
+.sheet:focus { outline: none; }
+
+/* ---------- Radix Dropdown (menu) ---------- */
+.menu[data-radix-menu-content] { min-width: 200px; z-index: 70; }
+.menu [role="menuitem"] { outline: none; }
+.menu [role="menuitem"][data-highlighted] { background: var(--field); }
+.menu [role="menuitem"][data-disabled] { opacity: 0.4; pointer-events: none; }
+.menu [role="separator"] { height: 1px; margin: var(--esp-1) 0; background: var(--line); }
+
+/* ---------- cmdk (paleta Ctrl+K) ---------- */
+.paleta [cmdk-item] { cursor: pointer; }
+.paleta [cmdk-list] { max-height: min(420px, 60vh); overflow: auto; }
+
+/* ---------- number-flow ---------- */
+number-flow-react { font-variant-numeric: tabular-nums; }
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

@@ -70,7 +70,7 @@ function connect() {
     pendentes = [];
     for (const p of validos) ws.send(p.s);
     if (validos.length) toast(`Reconectado: enviei ${validos.length} comando(s) que ficaram esperando`);
-    opened = true; failStreak = 0; dot.classList.add('on'); $('#app').classList.remove('semrede'); setLock(null); $('#modeApp').textContent = 'conectado'; };
+    opened = true; failStreak = 0; dot.classList.add('on'); { const app = $('#app'); if (app.classList.contains('semrede')) { app.classList.add('voltou'); setTimeout(() => app.classList.remove('voltou'), 700); } app.classList.remove('semrede'); } setLock(null); $('#modeApp').textContent = 'conectado'; };
   ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'ctx') onCtx(m); else if (m.t === 'paused') setPaused(!!m.on); else if (m.t === 'hello') setPaused(!!m.paused); } catch {} };
   ws.onclose = async ev => {
     dot.classList.remove('on');

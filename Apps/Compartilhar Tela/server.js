@@ -6,7 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createApp, ehLocal, ipReal } from './lib/app.js';
+import { createAmigos } from './lib/amigos.js';
 import { abrirJanela } from './lib/browser.js';
+import { registrar as registrarLink } from './lib/protocolo.js';
 import { iceServers, loadConfig, mascarar, salvarEstado } from './lib/config.js';
 import { createLogger } from './lib/logs.js';
 import { createNative } from './lib/native.js';
@@ -46,12 +48,14 @@ const native = createNative({ log });
 const winlist = createWinList({ root, log });
 const winaudio = createWinAudio({ root, log });
 const hotkeys = createHotkeys({ root, log });
+const amigos = createAmigos({ root, log, abrir: (u) => abrirJanela(u, { root, log, pasta: '.janela-assistir', tamanho: '1280,760' }) });
 
 let encerrando = false;
 function encerrar(motivo) {
   if (encerrando) return;
   encerrando = true;
   signaling.endAll(motivo);
+  amigos.encerrar();
   tunnel.stop();
   native.stop();
   hotkeys.desligar();
@@ -63,7 +67,7 @@ function encerrar(motivo) {
   }, 300);
 }
 
-const app = createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, version: VERSAO, iceServers: ice, encerrar });
+const app = createApp({ root, config, log, signaling, tunnel, native, winlist, winaudio, hotkeys, amigos, version: VERSAO, iceServers: ice, encerrar });
 const server = http.createServer(app);
 
 // WebSocket /ws: ate 12 conexoes por IP; mensagens grandes so do anfitriao (rota alternativa)
@@ -113,6 +117,7 @@ server.listen(config.port, '0.0.0.0', () => {
   log(`Pronto: painel em http://127.0.0.1:${config.port}/host`, 'ok');
   if (config.tunnel) tunnel.start();
   native.prepare().catch(() => {});
+  registrarLink({ root, log });
   if (process.argv.includes('--open')) abrirJanela(`http://127.0.0.1:${config.port}/host`, { root, log });
 });
 

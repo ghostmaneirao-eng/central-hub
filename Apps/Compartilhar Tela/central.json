@@ -51,7 +51,7 @@
     "config.json e estado.json (TURN, link público)"
   ],
   "pacote": {
-    "versao": "2.4.0",
+    "versao": "2.4.1",
     "requer": [
       "node>=20",
       "cloudflared?",
@@ -75,6 +75,7 @@
       "logs",
       "estado.json",
       ".janela",
+      ".janela-assistir",
       "node_modules"
     ],
     "privado": [

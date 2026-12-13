@@ -359,3 +359,71 @@ body.vendo .fundo-fios { display: none; }
 /* redesign 2026-12-12: foco unico e hover do design system v2 */
 .botao:focus-visible, .abas button:focus-visible, .segmento button:focus-visible { outline: 2px solid var(--acc-txt); outline-offset: 2px; }
 .botao:hover:not(:disabled) { filter: brightness(1.06); }
+
+/* ===== 2026-12-12: animacoes de quem assiste (celular ou outro PC) =====
+   Toque sem flash azul; cartao do codigo pousa; a transmissao abre com um esmaecer curto em vez de piscar preto;
+   o botao "Toque para ouvir" pousa e respira para ser notado. O bloco de reduzir movimento acima desliga tudo. */
+.espectador, .espectador * { -webkit-tap-highlight-color: transparent; }
+.espectador #entrada .cartao { animation: pousa 480ms var(--ease-out) both; }
+.assistir:not(.hidden) { animation: assistir-abre 360ms var(--ease-out) both; }
+.assistir:not(.hidden) #video { animation: assistir-video 700ms var(--ease-out) 120ms both; }
+.ouvir:not(.hidden) { animation: pousa 420ms var(--ease-out) both, respira 2.4s ease-in-out 1s infinite; }
+@keyframes assistir-abre { from { opacity: 0; } to { opacity: 1; } }
+@keyframes assistir-video { from { opacity: 0; transform: scale(1.015); } to { opacity: 1; transform: none; } }
+@keyframes respira { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--acc, #4c8dff) 22%, transparent); } }
+@media (hover: none) { .botao:hover:not(:disabled) { filter: none; border-color: var(--line); } }
+@media (prefers-reduced-motion: reduce) { .espectador #entrada .cartao, .assistir:not(.hidden), .assistir:not(.hidden) #video, .ouvir:not(.hidden) { animation: none !important; } }
+
+/* ---------- 2.5.0: aba Amigos ---------- */
+.abas .contador { margin-left: var(--s2); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font: 700 11px/18px var(--font); font-style: normal; display: inline-block; text-align: center; }
+input.campo { width: 100%; min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: 400 14px var(--font); transition: border-color 180ms var(--ease-out); }
+input.campo:focus-visible { outline: none; border-color: var(--acc-txt); }
+.linha input.campo { flex: 1; min-height: 36px; }
+.amigos { display: grid; gap: var(--s5); }
+.amigos-boas { text-align: center; justify-items: center; gap: var(--s4); }
+.amigos-boas .lead { max-width: 420px; }
+.amigos-boas .botao.grande { width: 100%; }
+.amigos-boas code { font: 12px var(--mono); padding: 2px var(--s1); border-radius: var(--raio-sm, 6px); background: var(--surface2); }
+.amigos-ilustra { position: relative; width: 120px; height: 64px; }
+.amigos-ilustra i { position: absolute; top: 8px; width: 48px; height: 48px; border-radius: 999px; border: 3px solid var(--surface); background: hsl(var(--h) 70% 50%); animation: entra 420ms var(--ease-out) both; }
+.amigos-ilustra i:nth-child(1) { --h: 215; left: 0; }
+.amigos-ilustra i:nth-child(2) { --h: 330; left: 36px; top: 0; z-index: 1; animation-delay: 80ms; }
+.amigos-ilustra i:nth-child(3) { --h: 145; left: 72px; animation-delay: 160ms; }
+
+.avatar { flex: none; width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; font: 700 15px var(--font); color: #fff; background: linear-gradient(140deg, hsl(var(--h, 215) 80% 60%), hsl(calc(var(--h, 215) + 30) 70% 42%)); box-shadow: inset 0 0 0 1px #ffffff22; }
+.avatar.grande { width: 64px; height: 64px; font-size: 26px; }
+.cores { display: flex; gap: var(--s2); justify-content: center; }
+.cor { width: 32px; height: 32px; border-radius: 999px; border: 2px solid transparent; background: hsl(var(--h) 75% 52%); cursor: pointer; transition: transform 180ms var(--ease-out), border-color 180ms; }
+.cor:hover { transform: scale(1.08); }
+.cor[aria-checked='true'] { border-color: var(--fg); transform: scale(1.12); }
+
+.eu-topo { display: flex; align-items: center; gap: var(--s4); }
+.eu-nome { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.eu-nome h2 { font-size: 20px; cursor: text; }
+.eu-codigo { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; padding: var(--s3) var(--s4); border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); }
+.eu-codigo > div { display: grid; }
+.eu-codigo b { font-size: 20px; letter-spacing: 0.08em; }
+.amigos-opcoes { display: grid; gap: var(--s3); font-size: 13px; }
+
+.amigos-secao { display: grid; gap: var(--s3); }
+.amigos-secao h3 { color: var(--mut); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.vivos { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.vivo-cartao { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: var(--s2); padding: var(--s4); border-radius: var(--r); border: 1px solid color-mix(in srgb, hsl(var(--h) 80% 60%) 40%, var(--line)); background: var(--surface); animation: entra 380ms var(--ease-out) both; transition: transform 180ms var(--ease-out), border-color 180ms; }
+.vivo-cartao:hover { transform: translateY(-2px); border-color: hsl(var(--h) 80% 60%); }
+.vivo-fundo { position: absolute; inset: -40%; z-index: -1; background: radial-gradient(circle at 30% 20%, hsl(var(--h) 80% 55% / 0.35), transparent 60%); animation: respira 4s ease-in-out infinite alternate; }
+@keyframes respira { to { transform: translate(10%, 8%) scale(1.1); } }
+.vivo-topo { display: flex; align-items: center; justify-content: space-between; }
+.vivo-cartao b { font-size: 16px; }
+
+.pessoas { display: grid; gap: var(--s2); padding: 0; margin: 0; list-style: none; }
+.pessoas li.pessoa { display: flex; align-items: center; gap: var(--s3); }
+.pessoa-txt { display: grid; min-width: 0; }
+.pessoa-txt b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pessoa-txt small { font-size: 12px; }
+.pessoa-acoes { display: flex; gap: var(--s1); opacity: 0; transition: opacity 180ms var(--ease-out); }
+.pessoa:hover .pessoa-acoes, .pessoa:focus-within .pessoa-acoes, .pessoa-acoes:has(.primario) { opacity: 1; }
+@media (hover: none) { .pessoa-acoes { opacity: 1; } }
+.perigo-texto:hover { color: var(--danger) !important; }
+@media (prefers-reduced-motion: reduce) { .vivo-fundo { animation: none; } }
+/* espectador aberto pelo programa: sem moldura de pagina, entra direto */
+.no-programa .topo { display: none; }

@@ -241,3 +241,14 @@ input[type=range]{width:160px;accent-color:var(--acc)}
 
 /* v2: foco visivel e pressionar padrao */
 .b:focus-visible,.chip:focus-visible,.ibtn:focus-visible,#modePill:focus-visible{outline:2px solid var(--acc-txt);outline-offset:2px}
+
+/* ===== v4 (2026-12-12): animacoes no celular =====
+   Abrir: o topo, o trackpad e o dock chegam em sequencia (60 ms entre eles), nao tudo de uma vez.
+   Conexao voltou: o trackpad acende uma vez na cor do modo (confirma sem precisar ler o ponto). */
+#app>header,#app>#padWrap,#app>#dock{animation:chega 420ms var(--ease-out) both}
+#app>#padWrap{animation-delay:60ms}
+#app>#dock{animation-delay:120ms}
+@keyframes chega{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#app.voltou #surface{animation:voltou 700ms var(--ease-out)}
+@keyframes voltou{0%{box-shadow:0 0 0 0 var(--modo)}40%{box-shadow:0 0 0 4px color-mix(in srgb,var(--modo) 45%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){#app>header,#app>#padWrap,#app>#dock{animation:none}#app.voltou #surface{animation:none}}

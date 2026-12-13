@@ -19,6 +19,7 @@
   <span class="grow"></span>
   <div class="abas" role="tablist" aria-label="Seções">
     <button role="tab" id="aba-transmissao" aria-selected="true" aria-controls="painel-transmissao">Transmissão</button>
+    <button role="tab" id="aba-amigos" aria-selected="false" aria-controls="painel-amigos">Amigos<em class="contador hidden" id="amigos-contador"></em></button>
     <button role="tab" id="aba-servidor" aria-selected="false" aria-controls="painel-servidor">Servidor</button>
   </div>
 </header>
@@ -106,6 +107,10 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <section id="painel-amigos" role="tabpanel" aria-labelledby="aba-amigos" class="hidden">
+    <div class="amigos" id="amigos"></div>
   </section>
 
   <section id="painel-servidor" role="tabpanel" aria-labelledby="aba-servidor" class="hidden">
