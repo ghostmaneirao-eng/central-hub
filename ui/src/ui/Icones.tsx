@@ -16,7 +16,8 @@ export const Icone = {
   pkgIn: ui(PackagePlus),
   broom: ui(BrushCleaning),
   play: ui(Play),
-  stop: ui(Square),
+  // parar = quadrado CHEIO (o vazado parecia uma caixa de marcar)
+  stop: <Square size={14} strokeWidth={1.8} fill="currentColor" aria-hidden="true" />,
   folder: ui(Folder),
   pencil: ui(Pencil),
   trash: ui(Trash),

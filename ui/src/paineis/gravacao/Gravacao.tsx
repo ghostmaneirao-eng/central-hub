@@ -1,9 +1,10 @@
 // Bloco da gravacao: timer que conta sozinho entre as leituras do bot, ponto vermelho pulsando,
 // botoes que trocam com movimento e o cartao da ultima gravacao (conferencia + abrir pasta).
 import { AnimatePresence, motion } from "motion/react";
-import { Circle, FolderOpen, Pause, Play, Scissors, Square } from "lucide-react";
+import { Circle, FolderOpen, Pause, Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Botao } from "../../ui/Botao";
+import { Icone } from "../../ui/Icones";
 import { postar, relogio } from "./bot";
 import type { EstadoBot } from "./tipos";
 
@@ -77,7 +78,7 @@ export function Gravacao({ e, agir }: { e: EstadoBot; agir: (f: () => Promise<un
                 {g.ativa && (
                   <motion.span key="parar" layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={MOLA}>
                     <Botao variant="danger" onClick={() => acao("parar")}>
-                      {ic(Square)}Parar
+                      {Icone.stop}Parar
                     </Botao>
                   </motion.span>
                 )}
