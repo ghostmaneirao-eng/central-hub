@@ -55,12 +55,16 @@ class Aplicar(unittest.TestCase):
 @unittest.skipUnless(TEM_FFMPEG, "sem ffmpeg")
 class DoVideo(unittest.TestCase):
     def test_video_claro(self):
-        v = os.path.join(tempfile.mkdtemp(), "c.mp4")
-        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0xF0F0EB:s=360x640:r=10:d=2",
-                        "-pix_fmt", "yuv420p", v], check=True)
-        r = cores_do_video(v, 2)
-        self.assertEqual(r["texto"], "#111111")
-        self.assertGreater(contraste(hex_rgb(r["fundo"]), (17, 17, 17)), 10)
+        tmp_dir = tempfile.mkdtemp()
+        try:
+            v = os.path.join(tmp_dir, "c.mp4")
+            subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0xF0F0EB:s=360x640:r=10:d=2",
+                            "-pix_fmt", "yuv420p", v], check=True)
+            r = cores_do_video(v, 2)
+            self.assertEqual(r["texto"], "#111111")
+            self.assertGreater(contraste(hex_rgb(r["fundo"]), (17, 17, 17)), 10)
+        finally:
+            shutil.rmtree(tmp_dir)
 
 
 if __name__ == "__main__":

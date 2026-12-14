@@ -52,7 +52,7 @@
     "dados/ (figurinhas de reação)"
   ],
   "pacote": {
-    "versao": "2.7.0",
+    "versao": "2.7.1",
     "requer": [
       "node>=20",
       "cloudflared?",

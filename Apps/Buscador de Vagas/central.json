@@ -18,7 +18,7 @@
   "optional": { "dirs": [], "files": [], "run_values": [], "pip": [], "ollama": [], "winget": [], "npm": [], "tasks": [] },
   "keep": ["Node.js (compartilhado)", "dados/ (seu perfil, currículo e vagas salvas)"],
   "pacote": {
-    "versao": "1.5.1",
+    "versao": "1.5.2",
     "requer": ["node>=20"],
     "instalar": [
       { "nome": "Bibliotecas do Buscador de Vagas", "executar": "npm ci --omit=dev --no-audit --no-fund", "se": "package-lock.json" }

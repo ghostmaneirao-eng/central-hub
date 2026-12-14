@@ -63,7 +63,7 @@
     }
   ],
   "pacote": {
-    "versao": "1.10.2",
+    "versao": "1.10.3",
     "requer": [
       "python>=3.10"
     ],
