@@ -19,9 +19,10 @@ export function BotaoTema() {
       className="eye-btn"
       aria-label={tema === "light" ? "Modo claro. Mudar para escuro" : "Modo escuro. Mudar para claro"}
       data-tip={tema === "light" ? "Modo claro" : "Modo escuro"}
-      onClick={() => {
+      onClick={(e) => {
         setGiro((g) => g + 360);
-        alternarTema();
+        const r = e.currentTarget.getBoundingClientRect();
+        alternarTema({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
       }}
     >
       <span className="eye eye-rot">

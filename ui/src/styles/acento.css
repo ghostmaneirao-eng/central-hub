@@ -104,3 +104,8 @@
   .sqr.escolhido::after,
   [cmdk-root]::after { animation: none; }
 }
+
+/* Troca de tema em circulo (ver lib/tema.ts): sem o cruzamento padrao, o tema novo cresce por cima do velho */
+.troca-circular::view-transition-old(root),
+.troca-circular::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.troca-circular::view-transition-new(root) { z-index: 2; }

@@ -497,7 +497,7 @@ export default function App() {
               })),
               { id: "inicio", rotulo: "Ir para o início", atalho: "Esc", acao: () => { setFolha(null); setAberto(null); } },
               { id: "adicionar", rotulo: "Adicionar programa", dica: "pacote .mrl", acao: () => setFolha({ kind: "adicionar" }) },
-              { id: "tema", rotulo: tema === "light" ? "Mudar para o modo escuro" : "Mudar para o modo claro", acao: alternarTema },
+              { id: "tema", rotulo: tema === "light" ? "Mudar para o modo escuro" : "Mudar para o modo claro", acao: () => alternarTema() },
               { id: "tela", rotulo: "Tela cheia", atalho: "F11", acao: () => void alternarTelaCheia() },
               { id: "sobre", rotulo: "Sobre a Central", acao: () => setFolha({ kind: "sobre" }) },
               { id: "perfil", rotulo: "Editar perfil", acao: () => setFolha({ kind: "perfil" }) },
