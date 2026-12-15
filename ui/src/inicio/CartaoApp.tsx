@@ -176,6 +176,7 @@ export function CartaoApp({ p, i, live, reduzir, onAbrir, onArmar, onSobre, onAr
           {live && <span className="sqr-estado">rodando</span>}
         </span>
       </BotaoDoCartao>
+      {live && !reduzir && <span className="feixe-borda" aria-hidden="true" />}
       {live && <motion.i className="live-dot" initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={mola.pulse} />}
     </motion.div>
   );

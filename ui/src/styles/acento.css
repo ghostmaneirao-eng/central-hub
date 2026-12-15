@@ -1,0 +1,106 @@
+/* =============================================================================================
+   Acento em degrade (2026-12-14) — o mesmo visual do Escritorio de IA levado para a Central.
+   Vem por ultimo: so redefine o acento (o "azul" da Central vira coral -> rosa -> violeta) e
+   acrescenta dois efeitos dos catalogos (Magic UI):
+     - Border Beam: feixe de luz correndo pela borda dos apps que estao rodando (.feixe-borda);
+     - Shine Border: borda com brilho girando no cartao escolhido e na paleta de comandos.
+   Os nomes --azul* ficam (sao usados em todo o CSS); so o valor muda.
+   "Reduzir movimento" desliga o feixe e o brilho.
+   ============================================================================================= */
+
+:root,
+:root[data-theme="dark"] {
+  --a1: #ff7a45;
+  --a2: #ff3d81;
+  --a3: #8b5cf6;
+  --grad: linear-gradient(115deg, var(--a1), var(--a2) 48%, var(--a3));
+
+  --azul: #ff5c93;
+  --azul-escuro: #e0357a;
+  --azul-claro: #ffb3cd;
+  --azul-fundo: #6d3fc8;
+  --acc: var(--azul);
+  --btn-primary: var(--azul-escuro);
+  /* o "vidro" dos botoes cheios continua correndo devagar, agora no degrade do Escritorio */
+  --vidro-azul-degrade: linear-gradient(115deg, #6d3fc8 0%, #b83280 22%, #ff3d81 45%, #ff7a45 60%, #e0357a 80%, #6d3fc8 100%);
+}
+
+:root[data-theme="light"] {
+  --azul: #e0336f;
+  --azul-escuro: #c22862;
+  --azul-claro: #ff8fb5;
+  --acc: var(--azul);
+  --btn-primary: var(--azul-escuro);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --azul: #e0336f;
+    --azul-escuro: #c22862;
+    --acc: var(--azul);
+  }
+}
+
+::selection {
+  background: color-mix(in srgb, var(--a2) 35%, transparent);
+}
+
+/* ---- Border Beam: app rodando ----------------------------------------------------------------- */
+.feixe-borda {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  border: 1.5px solid transparent;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000);
+  -webkit-mask-clip: padding-box, border-box;
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000);
+  mask-clip: padding-box, border-box;
+  mask-composite: intersect;
+}
+.feixe-borda::after {
+  content: "";
+  position: absolute;
+  width: 70px;
+  aspect-ratio: 1;
+  background: linear-gradient(to left, var(--a1), var(--a2), transparent);
+  offset-path: rect(0 auto auto 0 round 70px);
+  animation: feixe-borda 5s linear infinite;
+}
+@keyframes feixe-borda {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+
+/* ---- Shine Border: cartao escolhido e paleta de comandos ------------------------------------- */
+.sqr.escolhido::after,
+[cmdk-root]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: radial-gradient(transparent, transparent, var(--a1), var(--a2), var(--a3), transparent, transparent);
+  background-size: 300% 300%;
+  animation: borda-brilho 10s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+[cmdk-root] {
+  position: relative;
+}
+@keyframes borda-brilho {
+  0% { background-position: 0% 0%; }
+  50% { background-position: 100% 100%; }
+  100% { background-position: 0% 0%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feixe-borda { display: none; }
+  .sqr.escolhido::after,
+  [cmdk-root]::after { animation: none; }
+}

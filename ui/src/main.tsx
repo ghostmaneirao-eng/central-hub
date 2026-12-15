@@ -11,6 +11,7 @@ import "./styles/tokens.css"; // design system v2: por ultimo, redefine os token
 import "./styles/bibliotecas.css"; // sonner, Radix, cmdk e number-flow com os tokens
 import "./styles/perfil.css";
 import "./styles/janela.css"; // perfil, primeiro login e cartao
+import "./styles/acento.css"; // acento em degrade do Escritorio de IA (por ultimo)
 import App from "./App";
 import { TemaVisualProvider } from "./lib/temaVisual";
 import { aplicarTemaSalvo } from "./lib/tema";

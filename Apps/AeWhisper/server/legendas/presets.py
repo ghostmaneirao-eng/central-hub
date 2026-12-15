@@ -255,7 +255,7 @@ def validar(p: dict) -> list[str]:
         ch = en.get("chaves")
         if not isinstance(ch, list) or len(ch) < 2:
             erros.append("entrada.chaves precisa de pelo menos 2 keyframes")
-        elif any(not isinstance(c, dict) or not 0 <= float(c.get("t", -1)) <= 1 for c in ch):
+        elif any(not isinstance(c, dict) or not isinstance(c.get("t"), (int, float)) or not 0 <= c["t"] <= 1 for c in ch):
             erros.append("cada keyframe precisa de t entre 0 e 1")
         elif any(k not in PROPS + ("t",) for c in ch for k in c):
             erros.append(f"propriedades aceitas nos keyframes: {', '.join(PROPS)}")

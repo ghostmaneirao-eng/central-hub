@@ -7,6 +7,7 @@ import "../styles/melhorias.css";
 import "../styles/padrao.css";
 import "../styles/tokens.css";
 import "../styles/janela.css";
+import "../styles/acento.css";
 import { aplicarTemaSalvo } from "../lib/tema";
 import { Notch } from "./Notch";
 
