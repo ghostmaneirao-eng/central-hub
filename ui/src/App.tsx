@@ -36,6 +36,7 @@ import { MenuRapido } from "./ui/MenuRapido";
 import { CursorEscolhido, FundoEscolhido } from "./ui/Tematizado";
 import { ALVOS_PADRAO } from "./efeitos/miraMotor";
 import { PopupAtualizacao } from "./ui/PopupAtualizacao";
+import { Novidades } from "./ui/Novidades";
 import { Botao } from "./ui/Botao";
 import { BotaoTema } from "./ui/BotaoTema";
 import { ChipsGelatina } from "./ui/ChipsGelatina";
@@ -454,6 +455,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        <Novidades />
         <PopupAtualizacao
           central={atualizacao.central}
           apps={atualizacao.apps.map((id) => projetos?.find((p) => p.id === id)?.name ?? id)}

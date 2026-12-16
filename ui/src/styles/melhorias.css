@@ -810,3 +810,7 @@
   .legf-progresso i.on { animation: none; opacity: 1; width: 100%; }
   .legf-drop, .legf-thumb { transition: none; }
 }
+
+/* cartao "O que mudou" (ui/Novidades.tsx): mesmo lugar do pop-up de atualizacao */
+.novidades .nov-lista { margin: 4px 0 6px; padding-left: 18px; display: grid; gap: 4px; color: var(--fg-muted, inherit); font-size: 13px; line-height: 1.45; }
+.novidades .nov-lista li::marker { color: var(--acc); }
