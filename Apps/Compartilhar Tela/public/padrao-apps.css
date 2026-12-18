@@ -117,3 +117,92 @@
   --esp-1: 4px; --esp-2: 8px; --esp-3: 12px; --esp-4: 16px; --esp-5: 24px; --esp-6: 32px; --esp-7: 48px; --esp-8: 64px;
   --raio-sm: 6px; --raio-md: 10px; --raio-lg: 14px; --raio-xl: 20px; --raio-pilula: 999px;
 }
+
+/* Movimento v3 (2026-12-17): menos duro. Abertura do app, conteudo entrando em cascata e
+   micro-interacoes em tudo que se toca. So transform/opacity/sombra; "reduzir movimento" desliga tudo. */
+:root {
+  --v3-sai: cubic-bezier(0.16, 1, 0.3, 1);      /* entrada macia (desacelera longo) */
+  --v3-mola: cubic-bezier(0.34, 1.56, 0.64, 1); /* quique sutil para retorno de toque */
+  --v3-sombra-1: 0 1px 2px rgba(0, 0, 0, 0.18), 0 4px 10px rgba(0, 0, 0, 0.14);
+  --v3-sombra-2: 0 2px 4px rgba(0, 0, 0, 0.2), 0 12px 28px rgba(0, 0, 0, 0.28);
+  --v3-brilho: 0 0 0 4px color-mix(in srgb, var(--azul) 22%, transparent);
+}
+/* abertura: um veu escuro com um brilho azul no centro se abre e some */
+html::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--azul) 30%, transparent) 0, transparent 38%),
+    #0b0b0f;
+  animation: v3-veu 760ms var(--v3-sai) 80ms both;
+}
+@keyframes v3-veu {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); visibility: hidden; }
+}
+/* o conteudo sobe em cascata (backwards: depois da entrada cada elemento volta ao proprio transform) */
+@keyframes v3-sobe {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+main > *, header, .topo, nav {
+  animation: v3-sobe 620ms var(--v3-sai) backwards;
+}
+header, .topo, nav { animation-delay: 160ms; }
+main > *:nth-child(1) { animation-delay: 220ms; }
+main > *:nth-child(2) { animation-delay: 270ms; }
+main > *:nth-child(3) { animation-delay: 320ms; }
+main > *:nth-child(4) { animation-delay: 370ms; }
+main > *:nth-child(5) { animation-delay: 420ms; }
+main > *:nth-child(n + 6) { animation-delay: 460ms; }
+
+/* botoes: sobem 1px e ganham sombra no hover; afundam macio no clique (no lugar do scale 0.9 seco) */
+.botao, .pilula, .btn, .interruptor, .switch, button {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 220ms var(--v3-sai), filter 180ms ease, transform 420ms var(--v3-mola);
+}
+@media (hover: hover) and (pointer: fine) {
+  .botao:hover:not(:disabled), .pilula:hover, .btn:hover:not(:disabled), .mini:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--v3-sombra-1); }
+  .dock-btn:hover:not(:disabled), .icone:hover:not(:disabled), .ib:hover:not(:disabled) { transform: translateY(-1px) scale(1.06); }
+  .botao.primario:hover:not(:disabled), .btn.primary:hover:not(:disabled) { box-shadow: var(--v3-sombra-1), 0 6px 22px -6px color-mix(in srgb, var(--azul) 55%, transparent); }
+}
+.botao:active:not(:disabled), .pilula:active, .btn:active:not(:disabled), .interruptor:active, .switch:active, button:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+  box-shadow: none;
+  transition: transform 110ms ease-out, background-color 90ms ease-out, color 90ms ease-out, box-shadow 110ms ease-out;
+}
+/* cartoes: flutuam de leve no hover */
+.cartao, .card, .fosco, .item, .linha-rica {
+  transition: transform 360ms var(--v3-sai), box-shadow 360ms var(--v3-sai), border-color 220ms ease, background-color 220ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cartao:hover, .card:hover, .linha-rica:hover { transform: translateY(-2px); box-shadow: var(--v3-sombra-2); border-color: rgba(255, 255, 255, 0.16); }
+}
+/* campos: anel azul que cresce ao focar */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+  transition: border-color 180ms ease, box-shadow 260ms var(--v3-sai), background-color 180ms ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible, select:focus-visible, textarea:focus-visible,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, textarea:focus {
+  outline: none;
+  border-color: var(--azul);
+  box-shadow: var(--v3-brilho);
+}
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--azul); }
+input[type="checkbox"], input[type="radio"] { transition: transform 260ms var(--v3-mola); }
+input[type="checkbox"]:active, input[type="radio"]:active { transform: scale(0.85); }
+/* links e icones */
+a { transition: color 160ms ease, opacity 160ms ease; }
+svg { transition: transform 300ms var(--v3-mola); }
+@media (hover: hover) and (pointer: fine) { button:hover:not(:disabled) > svg:only-child { transform: scale(1.08); } }
+/* dialogos e menus nascem da escala 0.96 */
+dialog[open], [role="dialog"], [role="menu"], .menu, .folha { animation: v3-sobe 300ms var(--v3-sai); }
+/* rolagem fina */
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
+@media (prefers-reduced-motion: reduce) {
+  html::before { display: none; }
+  main > *, header, .topo, nav, dialog[open], [role="dialog"], [role="menu"], .menu, .folha { animation: none !important; }
+  .botao, .pilula, .btn, .interruptor, button, .cartao, .card, .fosco, .item, .linha-rica, svg, input { transition: none !important; transform: none !important; }
+}

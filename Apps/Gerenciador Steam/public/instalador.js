@@ -5,7 +5,10 @@ let libEscolhida = localStorage.getItem('gs-lib') || '';
 const seguindo = new Map(); // appid -> intervalo do acompanhamento (um por jogo, mesmo redesenhando)
 
 export function instalador(jogo, { aoTerminar } = {}) {
-  const caixa = el('section', { class: 'cartao fosco instalador', 'aria-label': 'Instalar' }, el('p', { class: 'mut small' }, 'Lendo os seus SSDs…'));
+  const caixa = el('section', { class: 'cartao fosco instalador', 'aria-label': 'Instalar' },
+    el('div', { class: 'esqueleto', style: 'height: 20px; width: 40%; margin-bottom: var(--s3)' }),
+    el('div', { class: 'esqueleto', style: 'height: 60px; width: 100%' }),
+    el('div', { class: 'esqueleto', style: 'height: 60px; width: 100%' }));
   let libs = [];
 
   function desenha(msg) {
@@ -78,14 +81,18 @@ export function instalador(jogo, { aoTerminar } = {}) {
 
   /** Jogos instalados no SSD escolhido: entram de cima para baixo, cada um com "Apagar". */
   function listaDoSsd(caminho) {
-    const caixaLista = el('div', { class: 'ssd-jogos', 'aria-live': 'polite' }, el('p', { class: 'mut small' }, 'Lendo os jogos deste SSD…'));
+    const caixaLista = el('div', { class: 'ssd-jogos', 'aria-live': 'polite' },
+      el('div', { class: 'esqueleto', style: 'height: 16px; width: 30%; margin-bottom: var(--s2)' }),
+      el('div', { class: 'esqueleto', style: 'height: 48px; width: 100%' }),
+      el('div', { class: 'esqueleto', style: 'height: 48px; width: 100%' }),
+      el('div', { class: 'esqueleto', style: 'height: 48px; width: 100%' }));
     api('/api/jogos-ssd', { biblioteca: caminho })
       .then(({ jogos }) => {
         if (!caixaLista.isConnected && caixaLista.parentNode) return;
         const total = jogos.reduce((a, j) => a + j.tamanho, 0);
         caixaLista.replaceChildren(
           el('div', { class: 'ssd-jogos-topo' }, el('h4', {}, `Instalados no ${caminho.slice(0, 2)}`), el('span', { class: 'mut small num' }, jogos.length ? `${gb(total)} ocupados` : '')),
-          jogos.length ? el('ul', {}, jogos.map((j, i) => linhaJogo(j, i))) : el('p', { class: 'mut small' }, 'Nenhum jogo instalado aqui.'),
+          jogos.length ? el('ul', { class: 'lista-cascata' }, jogos.map((j, i) => linhaJogo(j, i))) : el('p', { class: 'mut small' }, 'Nenhum jogo instalado aqui.'),
         );
       })
       .catch((e) => caixaLista.replaceChildren(el('p', { class: 'erro' }, e.message)));

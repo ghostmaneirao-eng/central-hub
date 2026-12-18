@@ -113,7 +113,7 @@ function faixaHistorico() {
   if (!h.length) return null;
   return el('section', { class: 'historico', 'aria-label': 'Últimos sorteios' },
     el('h3', {}, 'Últimos sorteios'),
-    el('div', { class: 'hist-lista' }, h.map((j, i) => el('button', { class: 'hist-item', type: 'button', title: j.nome, style: `--i:${i}`, onclick: () => { sorteio = { jogo: j, candidatos: quantosEntram() }; vistaRoleta(); } },
+    el('div', { class: 'hist-lista lista-cascata' }, h.map((j, i) => el('button', { class: 'hist-item', type: 'button', title: j.nome, style: `--i:${i}`, onclick: () => { sorteio = { jogo: j, candidatos: quantosEntram() }; vistaRoleta(); } },
       el('span', { class: 'capa-nome' }, j.nome), imgCapa(j.appid), donoBolinha(j)))));
 }
 
@@ -136,7 +136,7 @@ function filtros() {
     el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: somLigado, onchange: (e) => { somLigado = e.target.checked; localStorage.setItem('gs-som', somLigado ? '1' : '0'); } }), 'Som da roleta'),
     fora.length
       ? el('details', { class: 'excluidos' }, el('summary', {}, `${fora.length} tirado(s) por você`),
-        el('ul', {}, fora.map((j) => el('li', {}, el('span', {}, j.nome), el('button', { class: 'botao peq', type: 'button', onclick: () => devolver(j.appid) }, 'Devolver')))),
+        el('ul', { class: 'lista-cascata' }, fora.map((j) => el('li', {}, el('span', {}, j.nome), el('button', { class: 'botao peq', type: 'button', onclick: () => devolver(j.appid) }, 'Devolver')))),
         el('button', { class: 'botao', type: 'button', onclick: () => muda('excluir', []) }, 'Devolver todos'))
       : null,
   );
